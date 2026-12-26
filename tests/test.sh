@@ -1,0 +1,154 @@
+#!/bin/bash
+# Mac and Linux tests. Network commands are replaced with stand-ins, so no
+# traffic is sent and every result can be produced on demand.
+# Run: npm test
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+WORK=$(mktemp -d) || exit 1
+trap 'rm -rf "$WORK"' EXIT
+BUILT="$WORK/built files"
+INSTALLER="$BUILT/Install WiFi Check.command"
+node "$ROOT/scripts/build.mjs" --out "$BUILT" >/dev/null || exit 1
+export HOME="$WORK/home" SHELL=/bin/bash
+unset XDG_STATE_HOME XDG_DATA_HOME http_proxy https_proxy HTTPS_PROXY
+mkdir -p "$HOME/Desktop" "$WORK/bin"
+cp "$INSTALLER" "$WORK/wificheck"   # any name that doesn't start with "Install" runs the check
+STATE="$HOME/.local/state/wificheck/networks"
+ROUTER_MAC=02:00:00:00:00:01
+failed=0
+
+stand_in() { { echo '#!/bin/bash'; cat; } > "$WORK/bin/$1"; chmod +x "$WORK/bin/$1"; }
+
+# TEST_PROBLEM holds the problem a test wants, such as TEST_PROBLEM=badcert
+stand_in curl <<'SH'
+[ "$1" = --version ] && exit 0
+[ "$TEST_PROBLEM" = offline ] && { case "$*" in *http_code*) printf 000 ;; esac; exit 7; }
+url="${@: -1}"
+case "$url" in
+  *generate_204)        [ "$TEST_PROBLEM" = login ] && printf 302 || printf 204 ;;
+  *hotspot-detect.html) echo "<html>Sign in</html>" ;;
+  https://*)
+    host=${url#https://}; host=${host%/}
+    [ "$TEST_PROBLEM" = badcert ] && [ "$host" = github.com ] && exit 60
+    org="Issuer for $host"; [ "$TEST_PROBLEM" = inspected ] && org="Office Filter"
+    echo "*  issuer: C=US; O=$org; CN=Test" >&2 ;;
+  http://github.com/)   case "$TEST_PROBLEM" in downgrade*) printf '200 ' ;; *) printf '301 %s' "https://github.com/" ;; esac ;;
+  http://www.paypal.com/) [ "$TEST_PROBLEM" = downgrade2 ] && printf '200 ' || printf '301 %s' "https://www.paypal.com/" ;;
+  http://*)             printf '301 %s' "https://${url#http://}" ;;
+esac
+SH
+stand_in dig <<'SH'
+[ "$TEST_PROBLEM" = nodig ] && exit 1
+[ "$1" = -v ] && exit 0
+case "$*" in
+  *-check.com*) [ "$TEST_PROBLEM" = madeup ] && echo 203.0.113.9 ;;
+  *) case "$TEST_PROBLEM" in knownbad) echo 147.45.69.3 ;; private) echo 10.0.0.9 ;; *) echo 203.0.113.5 ;; esac ;;
+esac
+exit 0
+SH
+stand_in getent <<'SH'
+[ "$TEST_PROBLEM" = offline ] || echo "203.0.113.5 STREAM"
+SH
+stand_in scutil <<'SH'
+[ "$1" = --dns ] && echo "  nameserver[0] : 192.0.2.1"
+exit 0
+SH
+stand_in route <<'SH'
+echo "    gateway: 192.168.1.1"; echo "  interface: en0"
+SH
+stand_in ipconfig <<'SH'
+[ "$TEST_PROBLEM" = open ] && echo "  Security : NONE" || echo "  Security : WPA2_PSK"
+SH
+stand_in nmcli <<'SH'
+[ "$TEST_PROBLEM" = open ] && echo "yes:" || echo "yes:WPA2"
+SH
+stand_in arp <<SH
+echo "? (192.168.1.1) at $ROUTER_MAC on en0"
+[ "\$TEST_PROBLEM" = twin ] && echo "? (192.168.1.77) at $ROUTER_MAC on en0"
+exit 0
+SH
+stand_in ip <<SH
+case "\$*" in
+  *route*) echo "default via 192.168.1.1 dev eth0" ;;
+  *neigh*) echo "192.168.1.1 dev eth0 lladdr $ROUTER_MAC REACHABLE"
+           [ "\$TEST_PROBLEM" = twin ] && echo "192.168.1.77 dev eth0 lladdr $ROUTER_MAC REACHABLE" ;;
+esac
+exit 0
+SH
+export PATH="$WORK/bin:$PATH"
+
+pass() { echo "ok    $1"; }
+fail() { echo "FAIL  $1"; failed=1; [ -n "$2" ] && printf '%s\n' "$2" | sed 's/^/      /'; }
+
+expect() {  # name, problem, exit code, then text the output must contain
+  name=$1; problem=$2; code=$3; shift 3
+  output=$(TEST_PROBLEM="$problem" bash "$WORK/wificheck" </dev/null 2>&1); got=$?
+  [ "$got" -eq "$code" ] || { fail "$name: exit code $got, expected $code" "$output"; return; }
+  for text in "$@"; do
+    case "$output" in *"$text"*) ;; *) fail "$name: missing \"$text\"" "$output"; return ;; esac
+  done
+  pass "$name"
+}
+
+if cmp -s "$INSTALLER" "$BUILT/Install WiFi Check.cmd"; then pass "both installers are identical"
+else fail "the two installers differ"; fi
+if LC_ALL=C grep -q '[^ -~[:cntrl:]]' "$INSTALLER"; then fail "the installer must stay plain ASCII"
+else pass "the installer is plain ASCII"; fi
+# Windows needs CRLF in its part, and bash needs LF everywhere else
+if awk 'NR == 1 {next} $0 == "CMDBLOCK" {unix = 1}
+        !unix && !/\r$/ {bad = 1} unix && /\r$/ {bad = 1} END {exit bad || !unix}' "$INSTALLER"
+then pass "line endings are correct"; else fail "line endings are wrong"; fi
+
+build_in() {  # contents of build.config.json, then build arguments
+  rm -rf "$WORK/project"; mkdir "$WORK/project"
+  cp -R "$ROOT/src" "$ROOT/scripts" "$ROOT/package.json" "$WORK/project"
+  echo "$1" > "$WORK/project/build.config.json"; shift
+  (cd "$WORK" && node project/scripts/build.mjs "$@" 2>&1)
+}
+unset INIT_CWD   # npm test sets this, and it would change where --out points
+build_in '{"outputDir": "my builds"}' >/dev/null
+if [ -x "$WORK/project/my builds/Install WiFi Check.command" ]; then pass "outputDir setting"; else fail "outputDir setting"; fi
+build_in '{"outputDir": "~/built"}' >/dev/null
+if [ -e "$HOME/built/wificheck-windows.zip" ]; then pass "outputDir in the home folder"; else fail "outputDir in the home folder"; fi
+build_in '{"outputDir": "unused"}' --out elsewhere >/dev/null
+if [ -e "$WORK/elsewhere/wificheck-mac-linux.zip" ] && [ ! -e "$WORK/project/unused" ]; then pass "--out"; else fail "--out"; fi
+output=$(build_in '{"outputDir": ""}')
+case "$?$output" in 1*"needs a folder path"*) pass "empty outputDir is refused" ;; *) fail "empty outputDir is refused" "$output" ;; esac
+
+expect "first visit"             ""         0 "OK - NO PROBLEMS FOUND" "first visit"
+expect "second visit"            ""         0 "OK - NO PROBLEMS FOUND" "same as last time"
+expect "wrong certificate"       badcert    2 "DO NOT USE THIS WI-FI" "github.com -> 203.0.113.5"
+expect "known fake server"       knownbad   2 "DO NOT USE THIS WI-FI" "147.45.69.3 (known)"
+expect "two insecure sites"      downgrade2 2 "DO NOT USE THIS WI-FI" "several sites are kept on insecure pages"
+expect "one insecure site"       downgrade1 1 "CAUTION" "one site stayed on an insecure page"
+expect "traffic inspected"       inspected  1 "CAUTION" "inspected by Office Filter"
+expect "second device as router" twin       1 "CAUTION" "same address as 192.168.1.77"
+expect "made-up DNS answers"     madeup     1 "CAUTION" "made up for sites that don't exist"
+expect "private addresses"       private    1 "CAUTION" "some point to a private address"
+expect "open Wi-Fi"              open       1 "CAUTION" "open, with no password"
+expect "login page"              login      3 "COULD NOT CHECK" "has a login page"
+expect "offline"                 offline    3 "COULD NOT CHECK" "Make sure you're connected"
+expect "dig missing"             nodig      0 "PARTLY CHECKED" "not tested one by one"
+
+printf '%s\t198.51.100.1\n' "$ROUTER_MAC" > "$STATE"
+expect "DNS changed"             ""         1 "CAUTION" "changed since last time" "198.51.100.1"
+bash "$WORK/wificheck" --forget >/dev/null
+if [ ! -e "$STATE" ]; then pass "--forget"; else fail "--forget left $STATE"; fi
+
+if [ "$(uname -s)" = Darwin ]; then ICON="$HOME/Desktop/WiFi Check.command"; RC="$HOME/.bash_profile"
+else ICON="$HOME/.local/share/applications/wificheck.desktop"; RC="$HOME/.bashrc"; fi
+BIN="$HOME/.local/bin/wificheck"
+echo "# my own settings" > "$RC"
+output=$(bash "$INSTALLER" </dev/null 2>&1); code=$?
+if [ $code -eq 0 ] && [ -x "$BIN" ] && [ -e "$ICON" ]; then pass "install"; else fail "install" "$output"; fi
+found=$(bash -c '. "$1"; command -v wificheck' _ "$RC")
+if [ "$found" = "$BIN" ]; then pass "wificheck command is found"; else fail "wificheck command: found \"$found\""; fi
+output=$("$BIN" --uninstall 2>&1)
+if [ ! -e "$BIN" ] && [ ! -e "$ICON" ] && ! grep -q WiFi "$RC" && grep -q "my own settings" "$RC"
+then pass "uninstall"; else fail "uninstall" "$output"; fi
+mkdir -p "${BIN%/*}"; echo "another program" > "$BIN"
+if ! bash "$INSTALLER" </dev/null >/dev/null 2>&1 && grep -q "another program" "$BIN"
+then pass "install keeps an unrelated wificheck"; else fail "install replaced an unrelated wificheck"; fi
+
+echo
+if [ $failed -eq 0 ]; then echo "All tests passed."; else echo "Some tests failed."; fi
+exit $failed

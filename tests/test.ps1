@@ -1,0 +1,74 @@
+# Windows tests: install, check, uninstall. This installs WiFi Check for the
+# current user and removes it again, so it stops if a copy is already installed.
+# Run: npm run test:windows
+$ErrorActionPreference = 'Stop'
+$built = Join-Path ([IO.Path]::GetTempPath()) 'wificheck built files'
+$installer = Join-Path $built 'Install WiFi Check.cmd'
+$installDir = Join-Path $env:LOCALAPPDATA 'Programs\WiFiCheck'
+$command = Join-Path $installDir 'wificheck.cmd'
+$stateFile = Join-Path $env:LOCALAPPDATA 'WiFiCheck\networks.txt'
+$links = 'Desktop', 'Programs' | ForEach-Object { Join-Path ([Environment]::GetFolderPath($_)) 'WiFi Check.lnk' }
+$script:failed = 0
+
+if (Test-Path -LiteralPath $command) { throw "WiFi Check is already installed at $command. Remove it before testing." }
+
+node (Join-Path (Split-Path $PSScriptRoot) 'scripts\build.mjs') --out $built
+if ($LASTEXITCODE) { throw 'The build failed.' }
+
+function Assert([string]$Name, [bool]$Passed, [string]$Output = '') {
+    if ($Passed) { Write-Host "ok    $Name"; return }
+    $script:failed++
+    Write-Host "FAIL  $Name"
+    if ($Output) { Write-Host $Output }
+}
+function Get-UserPath {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
+    try { [string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames') } finally { $key.Close() }
+}
+function Invoke-Tool([string]$File, [string[]]$Arguments) {
+    # The empty line answers "Press any key to continue"
+    $text = ('' | & $File @Arguments) -join "`n"
+    return @{ Code = $LASTEXITCODE; Text = $text }
+}
+
+$pathBefore = Get-UserPath
+
+$run = Invoke-Tool $installer
+Assert 'install' ($run.Code -eq 0) $run.Text
+Assert 'command file exists' (Test-Path -LiteralPath $command)
+foreach ($link in $links) { Assert "shortcut: $link" (Test-Path -LiteralPath $link) }
+Assert 'added to PATH' ((Get-UserPath).Split(';') -contains $installDir)
+
+$env:Path = "$env:Path;$(Get-UserPath)"
+$run = Invoke-Tool 'wificheck' '--help'
+Assert 'wificheck command' ($run.Code -eq 0 -and $run.Text -match '--uninstall') $run.Text
+
+# This one uses the real network, so only a crash, a block or a false alarm fails
+$run = Invoke-Tool 'wificheck'
+Write-Host $run.Text
+Assert "check finishes (exit code $($run.Code))" ($run.Code -in 0, 1, 3 -and $run.Text -match 'Details for IT' -and $run.Text -notmatch '(?m)^  Error ')
+
+# 192.0.2.53 is reserved for documentation, so nothing ever answers there
+$copy = Join-Path ([IO.Path]::GetTempPath()) 'wificheck-test.cmd'
+$source = [IO.File]::ReadAllText($command)
+$altered = $source.Replace('$KnownBad = @(', "`$KnownBad = @('192.0.2.53', ")
+Assert 'test copy was altered' ($altered -ne $source)
+[IO.File]::WriteAllText($copy, $altered)
+$run = Invoke-Tool $copy '192.0.2.53'
+Assert 'known malicious DNS server' ($run.Code -eq 2 -and $run.Text -match 'DO NOT USE THIS WI-FI') $run.Text
+Remove-Item -LiteralPath $copy
+
+$run = Invoke-Tool 'wificheck' '--forget'
+Assert '--forget' ($run.Code -eq 0 -and -not (Test-Path -LiteralPath $stateFile)) $run.Text
+
+$run = Invoke-Tool $command '--uninstall'
+Assert 'uninstall' ($run.Code -eq 0) $run.Text
+Assert 'files removed' (-not (Test-Path -LiteralPath $installDir))
+foreach ($link in $links) { Assert "shortcut removed: $link" (-not (Test-Path -LiteralPath $link)) }
+Assert 'PATH restored' ((Get-UserPath).TrimEnd(';') -eq $pathBefore.TrimEnd(';'))
+
+Remove-Item -LiteralPath $built -Recurse
+
+Write-Host ''
+if ($script:failed) { Write-Host "$($script:failed) failed."; exit 1 }
+Write-Host 'All tests passed.'
