@@ -1,0 +1,58 @@
+name: Release
+
+# Started by hand from the Actions tab. It makes a draft, and publishing the
+# draft on the Releases page creates the version tag.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  draft:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that this version is new
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "::error::v$version already has a release. Raise the version in package.json, or delete the old draft."
+            exit 1
+          fi
+
+      - name: Build
+        run: |
+          npm run build -- --out "$RUNNER_TEMP/release"
+          cd "$RUNNER_TEMP/release/$VERSION"
+          sha256sum wificheck wificheck.cmd *.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create the draft
+        run: |
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          | Download | For |
+          |---|---|
+          | `wificheck-windows.zip` | Windows 10 and 11: unzip, then double-click the installer |
+          | `wificheck-mac-linux.zip` | Mac: unzip, then double-click the installer. Linux: unzip, then run `bash "Install WiFi Check.command"` |
+          | `wificheck.cmd`, `wificheck` | Terminal versions for Windows, and for Mac and Linux |
+
+          The files aren't signed, so your system may warn you about them. `SHA256SUMS.txt` lets you check that a download is complete and unchanged.
+          NOTES
+          cd "$RUNNER_TEMP/release/$VERSION"
+          gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "wificheck $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            wificheck-windows.zip wificheck-mac-linux.zip wificheck.cmd wificheck SHA256SUMS.txt

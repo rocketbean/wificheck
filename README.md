@@ -168,6 +168,13 @@ Edit the files in `src`. A new check usually needs adding to both `windows.ps1` 
 run `npm test` on Mac or Linux, or `npm run test:windows` on Windows. The Windows test installs WiFi
 Check and removes it again. GitHub runs both on every push and pull request.
 
+## Releasing
+
+1. Raise `version` in `package.json` and push it to `main`.
+2. On GitHub, open **Actions > Release** and select **Run workflow**. It runs the tests, builds the
+   files and attaches them to a draft release.
+3. Read the draft on the Releases page, add what changed, and publish it.
+
 ## License
 
 [MIT](LICENSE)
