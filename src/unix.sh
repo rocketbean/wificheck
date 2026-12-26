@@ -122,10 +122,10 @@ check_tools() {  # message key for choice 2. Returns 0 = nothing missing now, 1 
 # ---- Install / uninstall (for this user only) ----
 # The marker shows which files are ours, so it stays the same in every language
 MARKER='Check WiFi - is this network safe to use?'
-PATH_NOTE='# Added by WiFi Check'
+PATH_NOTE='# Added by WifiCheck'
 PATH_LINE='export PATH="$HOME/.local/bin:$PATH"'
 BIN="$HOME/.local/bin/wificheck"
-if [ "$(uname -s)" = "Darwin" ]; then ICON="$HOME/Desktop/WiFi Check.command"
+if [ "$(uname -s)" = "Darwin" ]; then ICON="$HOME/Desktop/WifiCheck terminal.command"
 else ICON="${XDG_DATA_HOME:-$HOME/.local/share}/applications/wificheck.desktop"; fi
 
 shell_file() {
@@ -157,7 +157,7 @@ do_install() {
   elif [ "$(uname -s)" = "Darwin" ]; then
     { printf '#!/bin/bash\n# %s\nexec "$HOME/.local/bin/wificheck"\n' "$MARKER" > "$ICON" && chmod 755 "$ICON"; } 2>/dev/null || icon_ok=0
   else
-    { mkdir -p "${ICON%/*}" && printf '[Desktop Entry]\nType=Application\nName=WiFi Check\nComment=%s\nExec="%s"\nTerminal=true\nCategories=Network;\n' "$MARKER" "$BIN" > "$ICON"; } 2>/dev/null || icon_ok=0
+    { mkdir -p "${ICON%/*}" && printf '[Desktop Entry]\nType=Application\nName=WifiCheck terminal\nComment=%s\nExec="%s"\nTerminal=true\nCategories=Network;\n' "$MARKER" "$BIN" > "$ICON"; } 2>/dev/null || icon_ok=0
   fi
 
   path_ok=1; open_terminal=install.terminal
@@ -189,7 +189,12 @@ MARKED="$STATE_DIR/marked"    # what the user marked: safe or ignored, then the 
 forget() { rm -f "$STATE" "$LAST" "$MARKED" "$MARKED.new"; rmdir "$STATE_DIR" 2>/dev/null; }
 
 row_number() {  # file, number. Prints that row, or fails
-  case "$2" in ""|*[!0-9]*) return 1 ;; esac
+  case "$2" in
+    */finding.*)   # router/finding, which the app uses because numbers change with every check
+      awk -F'\t' -v id="$2" '$1 "/" $2 == id {print; found = 1; exit} END {exit !found}' "$1" 2>/dev/null
+      return ;;
+    ""|*[!0-9]*) return 1 ;;
+  esac
   awk -v n="$2" 'NR == n + 0 {print; found = 1} END {exit !found}' "$1" 2>/dev/null
 }
 mark_item() {  # safe or ignored, number from the last check
@@ -219,8 +224,11 @@ list_marks() {
   done < "$MARKED"
   exit 0
 }
-unmark_item() {  # number from the list, or all
+unmark_item() {  # number from the list, router/finding (from the app), or all
   if [ "$1" = all ]; then rm -f "$MARKED"
+  elif case "$1" in */finding.*) ;; *) false ;; esac; then
+    [ -e "$MARKED" ] || { say mark.removed; exit 0; }
+    awk -F'\t' -v id="$1" '$2 "/" $3 != id' "$MARKED" > "$MARKED.new" && mv -f "$MARKED.new" "$MARKED" || { say mark.failed path "$MARKED"; exit 1; }
   else
     row_number "$MARKED" "$1" >/dev/null || { say mark.noMark command "wificheck --marked"; exit 1; }
     awk -v n="$1" 'NR != n + 0' "$MARKED" > "$MARKED.new" && mv -f "$MARKED.new" "$MARKED" || { say mark.failed path "$MARKED"; exit 1; }
@@ -246,6 +254,7 @@ do_uninstall() {
   exit 0
 }
 
+JSON=0
 help_line() { printf '%-23s%s\n' "$1" "$(t "$2")"; }
 case "$1" in
   --install)   do_install ;;
@@ -256,6 +265,7 @@ case "$1" in
   --marked)    list_marks ;;
   --unmark)    unmark_item "$2" ;;
   --home)      ;;   # handled further down
+  --json)      JSON=1; shift; exec 3>&1 >/dev/null ;;   # hides the normal text, and fd 3 gets the JSON
   --version)   echo "wificheck @VERSION@"; exit 0 ;;
   --about)
     echo "wificheck @VERSION@"; say about.tagline; echo
@@ -271,6 +281,7 @@ case "$1" in
     help_line "wificheck --marked" help.marked
     help_line "wificheck --unmark 1" help.unmark
     help_line "wificheck --forget" help.forget
+    help_line "wificheck --json" help.json
     help_line "wificheck --install" help.install
     help_line "wificheck --uninstall" help.uninstall
     help_line "wificheck --version" help.version
@@ -294,6 +305,9 @@ LIMITED=0       # 1 when a missing tool meant skipping part of the check
 CHECKS=""       # one line per row: status|finding key|label|text
 DETAILS=""      # what a mark must match exactly, one line each: finding key|value
 FACTS=""
+FACT_ROWS=""    # the same facts as label|text, for --json
+JSON_CHECKS=""
+ROUTER_MAC2=""
 NOTES=""        # one line per note
 TIP=""
 MEANINGS=""     # one line per explanation
@@ -319,7 +333,11 @@ check() {  # status, label key, finding key, then placeholder names and values
   case "$NL$CHECKS" in *"$NL$row$NL"*) return ;; esac
   CHECKS="$CHECKS$row$NL"
 }
-fact()    { FACTS="$FACTS  $(pad "$(t "$1")" 17) $2$NL"; }   # label key, text
+fact() {  # label key, text
+  local label; label=$(t "$1")
+  FACTS="$FACTS  $(pad "$label" 17) $2$NL"
+  FACT_ROWS="$FACT_ROWS$label|$2$NL"
+}
 caution() {  # label key, finding key, then placeholder names and values
   [ "$LEVEL" -lt 1 ] && LEVEL=1
   check caution "$@"
@@ -348,6 +366,22 @@ show_row() {  # status, label, text
     danger)  printf '  %s%s %s %s%s\n' "$RED" "$MARK_DANGER" "$label" "$3" "$OFF" ;;
     info)    printf '  %s%s%s %s %s\n' "$GRAY" "$MARK_INFO" "$OFF" "$label" "$3" ;;
   esac
+}
+json_text() {
+  local text=${1//\\/\\\\}
+  text=${text//\"/\\\"}
+  printf '"%s"' "$(printf '%s' "$text" | tr -d '\000-\037\177')"
+}
+json_list() {  # one item per line
+  printf '%s' "$1" | while IFS= read -r item || [ -n "$item" ]; do json_text "$item"; printf ,; done | sed 's/,$//'
+}
+print_json() {  # result: ok, partly, caution, danger or unknown. Then the reason for unknown
+  local facts
+  facts=$(printf '%s' "$FACT_ROWS" | while IFS='|' read -r label text; do
+    printf '{"label":%s,"text":%s},' "$(json_text "$label")" "$(json_text "$text")"; done)
+  printf '{"version":"@VERSION@","result":"%s","reason":"%s","router":%s,"checks":[%s],"facts":[%s],"advice":[%s],"meanings":[%s],"tip":%s,"suspects":[%s]}\n' \
+    "$1" "$2" "$(json_text "$ROUTER_MAC2")" "${JSON_CHECKS%,}" "${facts%,}" "$(json_list "$NOTES")" "$(json_list "$MEANINGS")" \
+    "$(json_text "$TIP")" "$(json_list "$(for item in $SUSPECTS; do echo "$item"; done)")" >&3
 }
 have() {  # curl and dig are run, so a blocked one counts as missing
   case "$1" in
@@ -459,6 +493,7 @@ echo
 say start.checking
 
 if ! have curl; then
+  [ "$JSON" -eq 1 ] && { check info label.websites finding.dnsNotTested tool curl; print_json unknown tools; exit 3; }
   echo; say result.notChecked
   check_tools missing.notNow || { pause_end; exit 3; }
 fi
@@ -713,7 +748,7 @@ if [ -n "$ROUTER_MAC2" ] && [ -n "$OWN_DNS" ]; then
     if [ -n "$ADDED" ]; then
       fact label.newDns "$(echo $ADDED)"
       fact label.previousDns "$KNOWN"
-      caution label.dnsSettings finding.dnsChanged; detail finding.dnsChanged "$(echo $ADDED)"; advise advice.dnsChanged command "wificheck --forget"
+      caution label.dnsSettings finding.dnsChanged; detail finding.dnsChanged "$(echo $ADDED)"; if [ "$JSON" -eq 1 ]; then advise advice.dnsChangedApp; else advise advice.dnsChanged command "wificheck --forget"; fi
       explain meaning.dnsChanged
       for s in $ADDED; do suspect "$s"; done
     else
@@ -745,15 +780,21 @@ tag_of() {  # finding key. Prints safe, ignored or nothing
 }
 : > "$TMP/unmarked"; TAGGED=""
 while IFS='|' read -r status finding label text; do
+  [ -n "$status" ] || continue
+  tag=""; id=""; plain=$text
   if [ "$status" = caution ]; then
-    case "$(tag_of "$finding")" in
+    tag=$(tag_of "$finding")
+    [ -n "$ROUTER_MAC2" ] && id="$ROUTER_MAC2/$finding"
+    case "$tag" in
       safe)    text="$text  [$(t mark.safe)]" ;;
       ignored) text="$text  [$(t mark.ignored)]" ;;
       *)       details=$(details_of "$finding")
                printf '%s\t%s\t%s\t%s\n' "$ROUTER_MAC2" "$finding" "${details% }" "$(printf '%s: %s' "$label" "$text" | tr -d '\000-\037\177')" >> "$TMP/unmarked" ;;
     esac
   fi
-  [ -n "$status" ] && TAGGED="$TAGGED$status|$finding|$label|$text$NL"
+  TAGGED="$TAGGED$status|$finding|$label|$text$NL"
+  [ "$JSON" -eq 1 ] || continue
+  JSON_CHECKS="$JSON_CHECKS{\"status\":\"$status\",\"finding\":\"$finding\",\"label\":$(json_text "$label"),\"text\":$(json_text "$plain"),\"tag\":\"$tag\",\"id\":$(json_text "$id")},"
 done <<< "$CHECKS"
 CHECKS=$TAGGED
 
@@ -839,6 +880,15 @@ fi
 echo
 echo "$GRAY$(t result.limit)$OFF"
 echo
+if [ "$JSON" -eq 1 ]; then
+  case "$RC" in
+    0) if [ "$LIMITED" -eq 1 ]; then print_json partly; else print_json ok; fi ;;
+    1) print_json caution ;;
+    2) print_json danger ;;
+    *) print_json unknown "$PORTAL" ;;
+  esac
+  exit "$RC"
+fi
 [ "$LIMITED" -eq 1 ] && [ "$LEVEL" -lt 2 ] && check_tools missing.notNow && say missing.runAgain
 pause_end
 exit $RC

@@ -2,12 +2,13 @@
 rem  Check WiFi - is this network safe to use?   Windows, Mac and Linux
 rem
 rem  To install:
-rem    Windows: double-click "Install WiFi Check.cmd"
-rem    Mac:     double-click "Install WiFi Check.command"
-rem    Linux:   run  bash "Install WiFi Check.command"
-rem  Then use the WiFi Check icon, or type  wificheck  in a terminal.
+rem    Windows: double-click "Install WifiCheck.cmd"
+rem    Mac:     double-click "Install WifiCheck.command"
+rem    Linux:   run  bash "Install WifiCheck.command"
+rem  Then use the "WifiCheck terminal" icon, or type  wificheck  in a terminal.
 rem    wificheck --home       look closer at a network you own
 rem    wificheck --forget     forget the networks it remembers
+rem    wificheck --json       print the result for other programs
 rem    wificheck --uninstall  remove it
 rem
 rem  This file is made by  npm run build . Edit the files in src instead.
@@ -25,6 +26,9 @@ setlocal
 title Check WiFi
 set "WIFICHECK_FILE=%~f0"
 set "WIFICHECK_DNS=%*"
+rem --json is for other programs, so it prints only the JSON and does not wait for a key
+set "WIFICHECK_QUIET="
+if "%~1"=="--json" set "WIFICHECK_QUIET=1"
 setlocal EnableDelayedExpansion
 rem One block, so Windows has read it all before an uninstall deletes this file
 (
@@ -33,12 +37,14 @@ set "RC=!ERRORLEVEL!"
 if !RC! GTR 3 (
   echo.
   echo COULD NOT RUN - nothing was installed or checked
-  echo This computer's settings don't let WiFi Check run.
+  echo This computer's settings don't let WifiCheck run.
   echo Please send a photo of this window to IT. Error code: !RC!
   echo Until then, use your phone's hotspot for work or banking.
 )
-echo.
-pause
+if not defined WIFICHECK_QUIET (
+  echo.
+  pause
+)
 rem After an uninstall this file is gone, and exit /b would try to read it again.
 rem A goto with no label leaves the script without reading it.
 for %%R in (!RC!) do (goto) 2>nul & cmd /c exit %%R

@@ -54,14 +54,19 @@ export function checkKeys(english, sources) {
   const groups = [...new Set(Object.keys(english).map((key) => key.split('.')[0]))].join('|');
   const used = new Set();
   for (const [file, text] of Object.entries(sources)) {
-    for (const [key] of text.matchAll(new RegExp(`(?<![\\w$./-])(?:${groups})\\.[a-z]\\w*`, 'g'))) {
-      if (!Object.hasOwn(english, key)) throw new Error(`src/${file} uses ${key}, which isn't in locales/en.json`);
+    // In JavaScript, result.value could be a variable, so only text in quotes counts as a key
+    const before = /\.(vue|js)$/.test(file) ? "(?<=')" : '(?<![\\w$./-])';
+    for (const [key] of text.matchAll(new RegExp(`${before}(?:${groups})\\.[a-z]\\w*`, 'g'))) {
+      if (!Object.hasOwn(english, key)) throw new Error(`${file} uses ${key}, which isn't in locales/en.json`);
       used.add(key);
     }
   }
   const unused = Object.keys(english).filter((key) => !used.has(key));
   if (unused.length) throw new Error(`locales/en.json has messages that nothing uses: ${unused.join(', ')}`);
 }
+
+// The app reads its own messages from the JSON files
+const forScripts = (messages) => Object.entries(messages).filter(([key]) => !key.startsWith('app.'));
 
 function bashText(text) {
   const escaped = text.replace(/[\\']/g, '\\$&');
@@ -78,7 +83,7 @@ function powershellText(text) {
 export function insertBash(source, languages) {
   const cases = Object.entries(languages).map(([language, messages]) => [
     `    ${language})`,
-    ...Object.entries(messages).map(([key, text]) => `      M_${key.replace('.', '_')}=${bashText(text)}`),
+    ...forScripts(messages).map(([key, text]) => `      M_${key.replace('.', '_')}=${bashText(text)}`),
     '      ;;',
   ].join('\n'));
   return insert(source, `load_messages() {\n  case "$1" in\n${cases.join('\n')}\n    *) return 1 ;;\n  esac\n}`);
@@ -87,7 +92,7 @@ export function insertBash(source, languages) {
 export function insertPowershell(source, languages) {
   const tables = Object.entries(languages).map(([language, messages]) => [
     `    '${language}' = @{`,
-    ...Object.entries(messages).map(([key, text]) => `        '${key}' = ${powershellText(text)}`),
+    ...forScripts(messages).map(([key, text]) => `        '${key}' = ${powershellText(text)}`),
     '    }',
   ].join('\n'));
   return insert(source, `$AllMessages = @{\n${tables.join('\n')}\n}`);

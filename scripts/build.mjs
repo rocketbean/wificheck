@@ -1,18 +1,22 @@
 // Joins the files in src/ into one script that runs on Windows, Mac and Linux.
+// With --app it also builds the app, for the system it runs on.
 //   npm run build                      saves to <outputDir in build.config.json>/<version>
 //   npm run build -- --out ~/Desktop   saves to ~/Desktop/<version> this time
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+//   npm run build:terminal             leaves out the app, which needs Rust
+import { chmodSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { crc32 } from 'node:zlib';
+import { buildApp } from './build-app.mjs';
 import { checkKeys, insertBash, insertPowershell, loadMessages } from './messages.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
+const { values } = parseArgs({ options: { out: { type: 'string' }, app: { type: 'boolean' } } });
+
 function outputDir() {
-  const { values } = parseArgs({ options: { out: { type: 'string' } } });
   // npm runs this from the project folder, and INIT_CWD is where the command was typed
   if (values.out !== undefined) return toPath(values.out, process.env.INIT_CWD ?? process.cwd(), '--out');
 
@@ -39,13 +43,19 @@ function source(name) {
   return text;
 }
 
+function appSources() {
+  const folder = join(ROOT, 'app/src');
+  return Object.fromEntries(readdirSync(folder).filter((name) => /\.(vue|js)$/.test(name))
+    .map((name) => [`app/src/${name}`, readFileSync(join(folder, name), 'utf8')]));
+}
+
 // Bash skips everything up to CMDBLOCK, and Windows stops at the exit above it.
 // The Windows part needs CRLF line endings, and the first line and the Bash part need LF.
 function combine() {
   const languages = loadMessages(join(ROOT, 'locales'));
   const powershell = source('windows.ps1');
   const bash = source('unix.sh').replace(/^#!.*\n/, '');
-  checkKeys(languages.en, { 'windows.ps1': powershell, 'unix.sh': bash });
+  checkKeys(languages.en, { 'src/windows.ps1': powershell, 'src/unix.sh': bash, ...appSources() });
 
   const windows = [
     source('launcher.cmd'),
@@ -92,18 +102,23 @@ try {
   mkdirSync(out, { recursive: true });
   // The script installs itself when its name starts with "Install", and checks the network otherwise
   const files = {
-    'Install WiFi Check.cmd': script,
-    'Install WiFi Check.command': script,
+    'Install WifiCheck.cmd': script,
+    'Install WifiCheck.command': script,
     'wificheck.cmd': script,
     wificheck: script,
-    'wificheck-windows.zip': zip('Install WiFi Check.cmd', script),
-    'wificheck-mac-linux.zip': zip('Install WiFi Check.command', script),
+    'wificheck-windows.zip': zip('Install WifiCheck.cmd', script),
+    'wificheck-mac-linux.zip': zip('Install WifiCheck.command', script),
   };
   console.log(`Saved to ${out}`);
   for (const [name, content] of Object.entries(files)) {
     writeFileSync(join(out, name), content);
     if (!name.endsWith('.zip')) chmodSync(join(out, name), 0o755);
     console.log(`  ${name}`);
+  }
+  if (values.app) {
+    console.log('\nBuilding the app. The first time takes several minutes...');
+    for (const name of buildApp(join(ROOT, 'app'), out)) console.log(`  ${name}`);
+    console.log('An app can only be built on its own system. GitHub builds the ones for Windows, Mac and Linux.');
   }
 } catch (error) {
   console.error(`Build failed: ${error.message}`);

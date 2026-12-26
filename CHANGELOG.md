@@ -18,5 +18,8 @@ First version.
 - Plain explanations of what a problem could mean, and a link to look up who owns a suspicious address
 - `--safe` and `--ignore`, which tag unusual items you already know about, and `--marked` and `--unmark` to
   list and undo them
+- An app for the menu bar or taskbar on Windows, Mac and Linux. It can check by itself when you change
+  networks, and doesn't notify you about items you marked safe or ignored
+- `--json`, which prints the result for other programs
 - `--about`, which shows the version, author and links
 - Support for translations. Only English is included so far
