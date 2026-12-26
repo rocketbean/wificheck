@@ -1,0 +1,16 @@
+{
+  "name": "wificheck",
+  "version": "0.1.0",
+  "description": "Checks whether the Wi-Fi you're on is safe to use",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.15"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "bash tests/test.sh",
+    "test:windows": "powershell -ExecutionPolicy Bypass -File tests/test.ps1"
+  }
+}
