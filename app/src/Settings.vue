@@ -14,7 +14,7 @@ onMounted(() => backButton.value.focus());
 
 <template>
   <main class="panel settings" @keydown.esc="emit('back')">
-    <div class="sky" aria-hidden="true"><i class="glow-ring"></i></div>
+    <div class="sky" aria-hidden="true"><Icon name="scan" :size="290" /></div>
     <header>
       <div class="bar">
         <button ref="backButton" class="icon-button" :aria-label="t('app.back')" :title="t('app.back')" @click="emit('back')"><Icon name="back" /></button>

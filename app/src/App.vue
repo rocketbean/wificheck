@@ -116,7 +116,7 @@ onUnmounted(() => clearInterval(clock));
 
 <template>
   <main class="panel" :class="[view.color, { checking: state.checking, behind: showSettings }]" :inert="showSettings">
-    <div class="sky" aria-hidden="true"><i class="glow-ring"></i></div>
+    <div class="sky" aria-hidden="true"><Icon name="scan" :size="290" /></div>
     <header>
       <div class="bar">
         <span>WifiCheck</span>

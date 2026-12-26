@@ -23,11 +23,15 @@ button:focus-visible, summary:focus-visible { outline: 2px solid currentColor; o
 .panel::after { content: ""; position: absolute; inset: 0; border: 1px solid rgb(255 255 255 / .16); border-radius: 12px; pointer-events: none; }
 .sky { position: absolute; inset: 0; overflow: hidden; color: var(--glow); transition: color .5s; background: radial-gradient(circle 300px at 12% 4%, currentColor, transparent), radial-gradient(circle 260px at 100% 78%, currentColor, transparent); }
 
-/* A ring of light around the status icon, and a large one behind the boxes. The filter is on the
-   outside because a mask would cut the glow off */
+/* The logo behind the boxes, moving slowly as if it's searching */
+.sky svg { position: absolute; right: -62px; bottom: 44px; color: var(--tone); opacity: .13; animation: search 24s ease-in-out infinite; }
+.sky .wave { animation: signal 6s ease-in-out infinite; }
+.sky .wave + .wave { animation-delay: 1s; }
+
+/* A ring of light around the status icon. The filter is on the outside because a mask would cut the
+   glow off */
 .glow-ring { position: absolute; filter: drop-shadow(0 0 7px var(--tone-2)); }
 .glow-ring::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 200deg, var(--tone-2), var(--tone), var(--tone-2)); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); }
-.sky .glow-ring { width: 330px; height: 330px; left: 128px; top: 150px; opacity: .75; }
 .mark .glow-ring { inset: 0; animation: arrive .4s var(--out); }
 .checking .mark .glow-ring::before { background: conic-gradient(transparent 20%, var(--tone)); animation: turn 1.4s linear infinite; }
 .panel.behind { transform: translateX(-25%); }
@@ -57,8 +61,8 @@ header { flex: none; position: relative; padding: 12px 18px; }
 .checking .ring { animation: spread 2.7s linear infinite; }
 .checking .ring:nth-child(2) { animation-delay: -.9s; }
 .checking .ring:nth-child(3) { animation-delay: -1.8s; }
-.checking .icon-scan .wave { animation: signal 1.5s ease-in-out infinite; }
-.checking .icon-scan .wave + .wave { animation-delay: .25s; }
+.checking .mark .wave { animation: signal 1.5s ease-in-out infinite; }
+.checking .mark .wave + .wave { animation-delay: .25s; }
 
 /* The mark inside a filled icon takes the color behind the icon */
 .cut { stroke: var(--base); }
@@ -69,7 +73,7 @@ header { flex: none; position: relative; padding: 12px 18px; }
 .body > :nth-child(2) { animation-delay: .05s; }
 .body > :nth-child(n+3) { animation-delay: .1s; }
 .body > :not(.group) { padding: 0 4px; }
-.group { background: var(--glass); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border: 1px solid var(--line); border-top-color: rgb(255 255 255 / .28); border-radius: 10px; padding: 0 14px; list-style: none; }
+.group { background: var(--glass); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); border: 1px solid var(--line); border-top-color: rgb(255 255 255 / .28); border-radius: 10px; padding: 0 14px; list-style: none; }
 .group > * { padding: 12px 0; border-top: 1px solid var(--line); }
 .group > :first-child { border-top: 0; }
 h2, h3 { font-size: 14px; font-weight: 700; }
@@ -130,11 +134,12 @@ footer .switch { padding: 0 4px; }
 /* Text starts readable, because a hidden window can pause an animation at its first frame */
 @keyframes rise { from { opacity: .5; transform: translateY(8px); } }
 @keyframes arrive { from { transform: scale(.7); } }
+@keyframes search { 25% { transform: translate(-22px, -16px) rotate(-3deg); } 50% { transform: translate(-34px, 6px); } 75% { transform: translate(-10px, 16px) rotate(3deg); } }
 @keyframes turn { to { transform: rotate(1turn); } }
 @keyframes draw { from { stroke-dashoffset: 1; } }
 @keyframes signal { 50% { opacity: .25; } }
 @keyframes spread { from { opacity: .4; transform: scale(.12); } to { opacity: 0; transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) {
-  *, *::after { animation: none !important; transition: none !important; }
-  .checking .icon-scan .wave { animation: signal 3s ease-in-out infinite !important; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .checking .mark .wave { animation: signal 3s ease-in-out infinite !important; }
 }
