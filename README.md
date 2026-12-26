@@ -45,10 +45,30 @@ In the terminal the result is a green, yellow or red bar. Terminals that can't s
 > **Status: early version.** Tested on macOS, Linux and Windows, but on Windows only on GitHub's
 > test computers. They have no Wi-Fi, so Wi-Fi security detection there is untested.
 
+## What it does
+
+- Tests whether the network sends you to the real websites or to fake ones
+- Looks for signs that someone is reading, changing or redirecting your traffic
+- Tells you in plain words whether to use the Wi-Fi, and what to do if you shouldn't
+- Remembers each network's DNS servers, and warns you if they change
+- With `--home`, looks for risky features on your own router and lists the devices connected to it
+
+## What it doesn't do
+
+- **It doesn't protect you.** It isn't a VPN, firewall or antivirus, and it doesn't block anything.
+- **It doesn't fix anything.** Your network and router settings stay as they are.
+- **It doesn't keep watching.** It checks once each time you run it.
+- **It doesn't prove a network is safe.** It can't detect:
+  - someone capturing Wi-Fi traffic without changing it
+  - a copycat hotspot that doesn't tamper with anything
+  - attacks that aren't active during the check
+  - attacks on sites it doesn't test
+  - phishing, or malware on your computer
+
 ## Install
 
 Download the zip for your system from the Releases page and unzip it, or
-[build the installers yourself](#build). Then:
+[build the installers yourself](CONTRIBUTING.md#build). Then:
 
 | System | How |
 |---|---|
@@ -72,6 +92,7 @@ On Linux, the check needs `curl` and `dig`. If one is missing, the installer off
 | `wificheck --forget` | Forgets the networks it remembers |
 | `wificheck --install` | Installs it for this user, from a copy you downloaded or built |
 | `wificheck --uninstall` | Removes everything it installed |
+| `wificheck --version` | Shows the version |
 | `wificheck 1.2.3.4` | Also tests the DNS server at that address |
 
 Only use `--home` on a network you own or look after. It contacts every address on the local
@@ -103,15 +124,48 @@ network, and asks you to confirm first.
 | A proxy is set | CAUTION |
 | The computer's own firewall is off | Tip only |
 
-## Limits
+## FAQ
 
-**OK is not a guarantee.** wificheck can't detect:
+### Does OK mean I'm safe?
 
-- someone capturing Wi-Fi traffic without changing it
-- a copycat hotspot that doesn't tamper with anything
-- attacks that aren't active during the check
-- attacks on sites it doesn't test
-- phishing, or malware on your computer
+It means none of the problems in the table above were found. Keep your usual habits, and never click
+past a security warning.
+
+### It says DO NOT USE on my own home Wi-Fi. What now?
+
+Use your phone's hotspot for now. Someone may have changed the DNS servers in your router. Ask your
+internet provider for help, or sign in to the router and check the DNS settings under LAN or DHCP.
+Then change the router's admin password.
+
+### Why does it say CAUTION when everything seems fine?
+
+Some of these signs have normal causes. Work computers and some antivirus programs inspect secure
+traffic, and turning a VPN on or off changes your DNS servers. The result explains what it found.
+
+### Should I turn off my VPN first?
+
+Yes, if you want to check the Wi-Fi itself. With a VPN on, much of the result describes the VPN.
+
+### Why does Windows or Mac warn me about the installer?
+
+It isn't signed, because signing certificates cost money. You can read the code, or
+[build it yourself](CONTRIBUTING.md#build).
+
+### Does it send my data anywhere?
+
+No. [Privacy](#privacy) lists everything it contacts.
+
+### Does it work on phones?
+
+No, only on Windows, Mac and Linux computers.
+
+### How do I update it?
+
+Download the new version and run its installer. It replaces the old one.
+
+### How do I remove it?
+
+Type `wificheck --uninstall`.
 
 ## Privacy
 
@@ -138,42 +192,11 @@ Bash part for Mac and Linux, and each system runs only its own part. The build j
 has JSON output, but not the ARP, DNS history, HTTPS downgrade or home checks. To compare answers, it
 also contacts Cloudflare or Google DNS.
 
-## Build
-
-You need [Node.js](https://nodejs.org) 20.15 or newer. There are no packages to install.
-
-```bash
-npm run build
-```
-
-This makes the files for Windows, Mac and Linux, whichever system you build on. They're saved in a
-folder named after the version in `package.json`, such as `dist/0.1.0`:
-
-| File | Use |
-|---|---|
-| `wificheck-windows.zip`, `wificheck-mac-linux.zip` | Installers to share. The Mac file can lose its permission to run if it's downloaded without the zip |
-| `Install WiFi Check.cmd`, `Install WiFi Check.command` | The same installers, unzipped |
-| `wificheck.cmd` (Windows), `wificheck` (Mac and Linux) | For the terminal. Checks the network without installing, or installs with `--install` |
-
-To always use another folder instead of `dist`, change `outputDir` in `build.config.json`. To change
-it once:
-
-```bash
-npm run build -- --out ~/Desktop/wificheck
-```
-
 ## Contributing
 
-Edit the files in `src`. A new check usually needs adding to both `windows.ps1` and `unix.sh`. Then
-run `npm test` on Mac or Linux, or `npm run test:windows` on Windows. The Windows test installs WiFi
-Check and removes it again. GitHub runs both on every push and pull request.
-
-## Releasing
-
-1. Raise `version` in `package.json` and push it to `main`.
-2. On GitHub, open **Actions > Release** and select **Run workflow**. It runs the tests, builds the
-   files and attaches them to a draft release.
-3. Read the draft on the Releases page, add what changed, and publish it.
+Bug reports, ideas and code are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to build,
+test and send a change. Please report security problems privately, as described in
+[SECURITY.md](SECURITY.md).
 
 ## License
 

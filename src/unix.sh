@@ -165,7 +165,8 @@ case "$1" in
   --uninstall) do_uninstall ;;
   --forget)    forget; echo "Done. WiFi Check has forgotten the networks it remembered."; exit 0 ;;
   --home)      ;;   # handled further down
-  -*)          printf '%s\n' 'wificheck              check the network you are on' 'wificheck --home       look closer at a network you own (router and devices)' 'wificheck --forget     forget the networks it remembers' 'wificheck --install    install it for this user' 'wificheck --uninstall  remove WiFi Check'; exit 0 ;;
+  --version)   echo "wificheck @VERSION@"; exit 0 ;;
+  -*)          printf '%s\n' 'wificheck              check the network you are on' 'wificheck --home       look closer at a network you own (router and devices)' 'wificheck --forget     forget the networks it remembers' 'wificheck --install    install it for this user' 'wificheck --uninstall  remove WiFi Check' 'wificheck --version    show the version'; exit 0 ;;
   "")          case "${0##*/}" in Install*) do_install ;; esac ;;
 esac
 

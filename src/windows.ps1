@@ -72,12 +72,14 @@ if ($FirstArg -eq '--forget') {
     Write-Host 'Done. WiFi Check has forgotten the networks it remembered.'
     exit 0
 }
+if ($FirstArg -eq '--version') { Write-Host 'wificheck @VERSION@'; exit 0 }
 if ($FirstArg.StartsWith('-') -and $FirstArg -notin '--install', '--uninstall', '--home') {
     Write-Host 'wificheck              check the network you are on'
     Write-Host 'wificheck --home       look closer at a network you own (router and devices)'
     Write-Host 'wificheck --forget     forget the networks it remembers'
     Write-Host 'wificheck --install    install it for this user'
     Write-Host 'wificheck --uninstall  remove WiFi Check'
+    Write-Host 'wificheck --version    show the version'
     exit 0
 }
 
