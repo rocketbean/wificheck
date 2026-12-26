@@ -245,6 +245,8 @@ CHECKS=""       # one line per row: status|label|text
 FACTS=""
 NOTES=""        # one line per note
 TIP=""
+MEANINGS=""     # one line per explanation
+SUSPECTS=""     # addresses worth looking up
 NL='
 '
 
@@ -276,6 +278,15 @@ advise()  {  # advice key, then placeholder names and values
   case "$NL$NOTES" in *"$NL$note$NL"*) ;; *) NOTES="$NOTES$note$NL" ;; esac
 }
 danger()  { LEVEL=2; check danger "$@"; }
+explain() {  # message key
+  local text; text=$(t "$1")
+  case "$NL$MEANINGS" in *"$NL$text$NL"*) ;; *) MEANINGS="$MEANINGS$text$NL" ;; esac
+}
+suspect() {  # address. Private ones belong to this network, so a registry can't say who owns them
+  printf '%s\n' "$1" | only_ips >/dev/null || return 0
+  is_private "$1" && return 0
+  case " $SUSPECTS " in *" $1 "*) ;; *) SUSPECTS="$SUSPECTS $1" ;; esac
+}
 
 show_row() {  # status, label, text
   local label; label=$(pad "$2" 17)
@@ -464,7 +475,7 @@ ROUTER_MAC=$(mac_of "$ROUTER")   # compared again at the end
 
 # ---- Known-bad DNS servers ----
 for s in $DNS; do
-  is_bad "$s" && { danger label.dnsServer finding.dnsMalicious; fact label.maliciousDns "$s"; }
+  is_bad "$s" && { danger label.dnsServer finding.dnsMalicious; fact label.maliciousDns "$s"; explain meaning.dnsMalicious; suspect "$s"; }
 done
 fact label.dnsServers "$(echo $DNS)"
 
@@ -540,11 +551,13 @@ while read -r status h ip; do
   if is_bad "$ip"; then
     FAKE="$FAKE $h"
     danger label.websites finding.sitesFake; fact label.fakeServer "$(t fact.knownBad site "$h" address "$ip")"
+    explain meaning.sitesWrong; suspect "$ip"
   elif is_private "$ip"; then
     BLOCKED="$BLOCKED $h"
   elif [ "$status" = "badcert" ] && [ "$PORTAL" != "login" ]; then
     FAKE="$FAKE $h"
     danger label.websites finding.sitesBadCertificate; fact label.badCertificate "$h -> $ip"
+    explain meaning.sitesWrong; suspect "$ip"
   fi
 done < "$TMP/results"
 
@@ -565,7 +578,7 @@ cat "$TMP"/issuer.* 2>/dev/null | sort -u > "$TMP/issuers"
 if [ "$(cut -d'|' -f1 "$TMP/issuers" | sort -u | grep -c .)" -ge 5 ]; then
   if [ "$(cut -d'|' -f2 "$TMP/issuers" | sort -u | grep -c .)" -eq 1 ]; then
     caution label.secureTraffic finding.trafficInspected name "$(cut -d'|' -f2 "$TMP/issuers" | head -1)"
-    advise advice.trafficInspected
+    advise advice.trafficInspected; explain meaning.trafficInspected
   else
     check ok label.secureTraffic finding.trafficClean
   fi
@@ -582,8 +595,8 @@ if [ "$PORTAL" = "open" ]; then
   done
   case "$(echo $DOWN | wc -w | tr -d ' ')" in
     0) [ "$SECURE" -gt 0 ] && check ok label.securePages finding.pagesSecure count "$SECURE" ;;
-    1) caution label.securePages finding.pagesOneInsecure; advise advice.pagesOneInsecure ;;
-    *) danger label.securePages finding.pagesInsecure ;;
+    1) caution label.securePages finding.pagesOneInsecure; advise advice.pagesOneInsecure; explain meaning.pagesInsecure ;;
+    *) danger label.securePages finding.pagesInsecure; explain meaning.pagesInsecure ;;
   esac
   [ -n "$DOWN" ] && fact label.insecurePages "$(echo $DOWN)"
 fi
@@ -622,10 +635,10 @@ if [ -z "$ROUTER" ] || [ -z "$ROUTER_MAC2" ]; then
 else
   TWINS=$(neighbours | awk -v ip="$ROUTER" -v mac="$ROUTER_MAC2" '$2 == mac && $1 != ip {print $1}' | sort -u)
   if [ -n "$TWINS" ]; then
-    caution label.router finding.routerShared; advise advice.router
+    caution label.router finding.routerShared; advise advice.router; explain meaning.router
     fact label.router "$(t fact.sameAddress router "$ROUTER" hardware "$ROUTER_MAC2" others "$(echo $TWINS)")"
   elif [ -n "$ROUTER_MAC" ] && [ "$ROUTER_MAC" != "$ROUTER_MAC2" ]; then
-    caution label.router finding.routerChanged; advise advice.router
+    caution label.router finding.routerChanged; advise advice.router; explain meaning.router
     fact label.router "$(t fact.changedAddress router "$ROUTER" before "$ROUTER_MAC" after "$ROUTER_MAC2")"
   else
     check ok label.router finding.routerOk
@@ -644,6 +657,8 @@ if [ -n "$ROUTER_MAC2" ] && [ -n "$OWN_DNS" ]; then
       fact label.newDns "$(echo $ADDED)"
       fact label.previousDns "$KNOWN"
       caution label.dnsSettings finding.dnsChanged; advise advice.dnsChanged command "wificheck --forget"
+      explain meaning.dnsChanged
+      for s in $ADDED; do suspect "$s"; done
     else
       check ok label.dnsSettings finding.dnsSame
     fi
@@ -700,6 +715,11 @@ else
   fi
 fi
 
+if [ -n "$MEANINGS" ]; then
+  echo; heading "$(t meaning.title)"
+  [ "$LEVEL" -eq 2 ] && explain meaning.notStolen
+  printf '%s' "$MEANINGS" | while read -r line; do wrap "$line" "  - "; done
+fi
 if [ -n "$CHECKS" ]; then
   echo; heading "$(t result.checks)"
   for wanted in danger caution ok info; do   # problems first
@@ -712,6 +732,11 @@ if [ -n "$TIP" ] && [ "$LEVEL" -lt 2 ]; then
   echo; heading "$(t result.tip)"; wrap "$TIP" "  $YELLOW!$OFF "
 fi
 if [ -n "$FACTS" ]; then echo; heading "$(t result.details)"; printf '%s' "$FACTS"; fi
+if [ -n "$SUSPECTS" ]; then   # only links, so wificheck itself never contacts the registry
+  echo; heading "$(t lookup.title)"
+  for s in $SUSPECTS; do echo "  https://search.arin.net/rdap/?query=$s"; done
+  wrap "$(t lookup.help)" "  " "  "
+fi
 echo
 echo "$GRAY$(t result.limit)$OFF"
 echo
