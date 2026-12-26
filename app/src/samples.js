@@ -30,6 +30,7 @@ const results = {
     meanings: ['Some websites lead to the wrong server here. Whoever runs it could show you fake sign-in pages.', "This doesn't mean your accounts were stolen. The risk is higher if you typed a password here, especially after clicking past a security warning."],
     suspects: ['203.0.113.9'],
   },
+  offline: { ...base, result: 'unknown', reason: 'offline', checks: [], facts: [] },
   login: { ...base, result: 'unknown', reason: 'login', checks: good.slice(3) },
 };
 
@@ -38,7 +39,7 @@ const state = {
   checking: name === 'checking',
   result: results[name] ?? null,
   checkedAt: Date.now() - 120000,
-  problem: '',
+  problem: name === 'failed' ? 'The check took too long.' : '',
   settings: { auto: true },
   openAtLogin: false,
   canOpenWifiSettings: true,

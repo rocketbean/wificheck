@@ -29,7 +29,9 @@ header { flex: none; position: relative; overflow: hidden; padding: 12px 18px; c
 .caution header { color: var(--caution-ink); }
 .bar { position: relative; z-index: 1; display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 14px; }
 .settings .bar { justify-content: flex-start; gap: 8px; }
-.settings h1 { font-size: 16px; }
+.settings header { padding: 16px 18px; }
+.settings h1 { font-size: 20px; letter-spacing: -.01em; }
+.settings .ring { left: 32px; }
 .icon-button { width: 30px; height: 30px; margin: 0 -6px; display: grid; place-items: center; border-radius: 7px; transition: background-color .15s; }
 .icon-button:hover { background: rgb(127 127 127 / .25); }
 .answer { position: relative; display: flex; gap: 16px; align-items: center; margin: 12px 0 12px; }
@@ -47,8 +49,8 @@ header { flex: none; position: relative; overflow: hidden; padding: 12px 18px; c
 .checking .ring { animation: spread 2.7s linear infinite; }
 .checking .ring:nth-child(2) { animation-delay: -.9s; }
 .checking .ring:nth-child(3) { animation-delay: -1.8s; }
-.icon-scan .wave { animation: signal 1.5s ease-in-out infinite; }
-.icon-scan .wave + .wave { animation-delay: .25s; }
+.checking .icon-scan .wave { animation: signal 1.5s ease-in-out infinite; }
+.checking .icon-scan .wave + .wave { animation-delay: .25s; }
 
 /* The mark inside a filled icon takes the color behind the icon */
 .cut { stroke: #fff; }
@@ -63,7 +65,7 @@ header .cut { stroke: var(--head); }
 .group { background: var(--box); border: 1px solid var(--line); border-radius: 10px; padding: 0 14px; list-style: none; }
 .group > * { padding: 12px 0; border-top: 1px solid var(--line); }
 .group > :first-child { border-top: 0; }
-h2 { font-size: 14px; font-weight: 700; }
+h2, h3 { font-size: 14px; font-weight: 700; }
 .body section p { margin-top: 4px; user-select: text; -webkit-user-select: text; }
 .quiet { color: var(--muted); font-size: 13px; }
 .error { color: var(--danger-text); font-weight: 600; }
@@ -110,8 +112,12 @@ footer .switch { padding: 0 4px; }
 .switch i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .25s var(--out); }
 .switch[aria-checked="true"] i { background: var(--blue); }
 .switch[aria-checked="true"] i::after { transform: translateX(16px); }
-.about dl { margin-top: 10px; }
-.links { display: flex; gap: 16px; align-items: center; margin-top: 4px; }
+.row { display: flex; gap: 12px; align-items: center; justify-content: space-between; width: 100%; }
+.row > div { flex: 1; }
+.row.link { padding: 12px 0; }
+.row .icon-button { margin-right: 0; }
+.row dd { margin: 0; font-size: 14px; font-weight: 600; }
+.logo { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 11px; color: #fff; background: var(--blue); }
 
 /* Text starts readable, because a hidden window can pause an animation at its first frame */
 @keyframes rise { from { opacity: .5; transform: translateY(8px); } }

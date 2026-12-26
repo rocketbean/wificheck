@@ -135,7 +135,10 @@ onUnmounted(() => clearInterval(clock));
 
     <div :key="state.checking ? 'checking' : state.checkedAt" class="body">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <p v-if="!state.checking && state.problem">{{ state.problem }}</p>
+      <div v-if="!state.checking && state.problem" class="group">
+        <p>{{ state.problem }}</p>
+        <section><h2>{{ t('result.whatToDo') }}</h2><p>{{ t('result.notCheckedAdvice') }}</p></section>
+      </div>
       <template v-else-if="state.checking || !result">
         <p>{{ t(state.checking ? 'app.wait' : 'app.newHelp') }}</p>
         <ul class="group tests">
@@ -207,6 +210,6 @@ onUnmounted(() => clearInterval(clock));
     </footer>
   </main>
   <Transition name="slide" :duration="280">
-    <Settings v-if="showSettings" :state="state" :error="error" @back="closeSettings" @run="run" />
+    <Settings v-if="showSettings" :class="view.color" :state="state" :error="error" @back="closeSettings" @run="run" />
   </Transition>
 </template>

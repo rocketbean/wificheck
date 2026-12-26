@@ -15,6 +15,7 @@ onMounted(() => backButton.value.focus());
 <template>
   <main class="panel settings" @keydown.esc="emit('back')">
     <header>
+      <i v-for="ring in 3" :key="ring" class="ring" aria-hidden="true"></i>
       <div class="bar">
         <button ref="backButton" class="icon-button" :aria-label="t('app.back')" :title="t('app.back')" @click="emit('back')"><Icon name="back" /></button>
         <h1>{{ t('app.settings') }}</h1>
@@ -31,15 +32,18 @@ onMounted(() => backButton.value.focus());
           <Switch :label="t('app.openAtLogin')" :on="state.openAtLogin" @change="(on) => emit('run', 'set_open_at_login', { on })" />
         </section>
       </div>
-      <section class="about">
-        <h2>{{ t('app.about') }}</h2>
-        <p>WifiCheck {{ version }}<br>{{ t('about.tagline') }}</p>
-        <dl><dt>{{ t('about.author') }}</dt><dd>Nikko Mesina</dd></dl>
-        <div class="links">
-          <button class="icon-button" aria-label="GitHub" title="GitHub" @click="emit('run', 'open_link', { name: 'github' })"><Icon name="github" :size="22" /></button>
-          <button class="link" @click="emit('run', 'open_link', { name: 'source' })">{{ t('about.source') }}</button>
+      <h2>{{ t('app.about') }}</h2>
+      <div class="group about">
+        <div class="row">
+          <span class="logo"><Icon name="scan" :size="28" /></span>
+          <div><h3>WifiCheck {{ version }}</h3><p class="quiet">{{ t('about.tagline') }}</p></div>
         </div>
-      </section>
+        <div class="row">
+          <dl><dt>{{ t('about.author') }}</dt><dd>Nikko Mesina</dd></dl>
+          <button class="icon-button" aria-label="GitHub" title="GitHub" @click="emit('run', 'open_link', { name: 'github' })"><Icon name="github" :size="24" /></button>
+        </div>
+        <button class="row link" @click="emit('run', 'open_link', { name: 'source' })">{{ t('about.source') }}<Icon name="out" :size="16" /></button>
+      </div>
     </div>
     <footer><button class="second" @click="emit('run', 'quit')">{{ t('app.quit') }}</button></footer>
   </main>

@@ -59,7 +59,7 @@ To work on the app, run `npm install` in the `app` folder. Then:
 | Command, in `app` | What it does |
 |---|---|
 | `npm run dev` | Runs the app and reloads the panel as you edit |
-| `npm run preview` | Shows the panel in a browser with made-up results. Add `?state=caution`, `danger`, `login`, `checking` or `new` to the address |
+| `npm run preview` | Shows the panel in a browser with made-up results. Add `?state=caution`, `danger`, `login`, `offline`, `failed`, `checking` or `new` to the address |
 | `npm run web:build`, then `cargo test` in `src-tauri` | Runs the app's tests |
 
 The panel is in `app/src`, and the tray icon, network watching and notifications are in

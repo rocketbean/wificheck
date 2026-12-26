@@ -14,6 +14,7 @@ defineProps({ name: { type: String, required: true }, size: { type: Number, defa
     <!-- The app's icon: a magnifying glass over Wi-Fi waves -->
     <template v-else-if="name === 'scan'"><circle cx="10.3" cy="10.3" r="8" /><path d="m16.3 16.3 5.2 5.2" stroke-width="2.6" /><path class="wave" d="M8.2 11.7a2.9 2.9 0 0 1 4.2 0" stroke-width="1.7" /><path class="wave" d="M6.2 9.3a5.7 5.7 0 0 1 8.2 0" stroke-width="1.7" /><circle cx="10.3" cy="14" r="1.2" fill="currentColor" stroke="none" /></template>
     <path v-else-if="name === 'tick'" class="draw" pathLength="1" d="m5 12.5 4.5 4.5L19 7.5" stroke-width="2.6" />
+    <path v-else-if="name === 'out'" d="M7 17 17 7M9 7h8v8" />
     <path v-else-if="name === 'down'" d="m6 9 6 6 6-6" />
     <path v-else-if="name === 'back'" d="m14 6-6 6 6 6" />
     <template v-else-if="name === 'sliders'"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="3" /><circle cx="8" cy="17" r="3" /></template>

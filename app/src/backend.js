@@ -1,5 +1,5 @@
 // Everything the panel asks of the Rust side. `npm run preview` has no Rust side,
-// so it acts out sample results in a browser: ?state=ok, caution, danger, login, checking or new
+// so it acts out sample results in a browser: ?state=ok, caution, danger, login, offline, failed, checking or new
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { answer, onSampleState } from './samples.js';
