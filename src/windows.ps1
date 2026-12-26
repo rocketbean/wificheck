@@ -81,13 +81,70 @@ function Show-MissingParts($Parts) {
 
 $InstallDir = Join-Path $env:LOCALAPPDATA 'Programs\WiFiCheck'
 $Target = Join-Path $InstallDir 'wificheck.cmd'
-$FirstArg = ([string]$env:WIFICHECK_DNS).Trim()
+$FirstArg, $SecondArg = @(([string]$env:WIFICHECK_DNS).Split(' ') | Where-Object { $_ }) + '', ''
 
 $StateDir = Join-Path $env:LOCALAPPDATA 'WiFiCheck'
 $StateFile = Join-Path $StateDir 'networks.txt'   # one line per router: hardware address, tab, DNS servers
+$LastFile = Join-Path $StateDir 'last.txt'        # what the last check offered to mark: router, finding, details, text
+$MarkedFile = Join-Path $StateDir 'marked.txt'    # what the user marked: safe or ignored, then the same four columns
 function Clear-Networks {
-    if (Test-Path -LiteralPath $StateFile) { Remove-Item -LiteralPath $StateFile }
+    foreach ($file in $StateFile, $LastFile, $MarkedFile) { if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file } }
     if ((Test-Path -LiteralPath $StateDir) -and -not (Get-ChildItem -LiteralPath $StateDir -Force)) { Remove-Item -LiteralPath $StateDir }
+}
+
+# ---- What the user marked safe or ignored ----
+function Read-Rows([string]$Path, [int]$Columns) {
+    if (-not (Test-Path -LiteralPath $Path)) { return }
+    foreach ($line in [IO.File]::ReadAllLines($Path)) { if ($line.Split("`t").Count -eq $Columns) { $line } }
+}
+function Get-RowNumber([string]$Text, [int]$Count) {   # 0 when it isn't the number of a row
+    $number = 0
+    if ([int]::TryParse($Text, [ref]$number) -and $number -ge 1 -and $number -le $Count) { return $number }
+    return 0
+}
+function Save-Marks([string[]]$Rows) {
+    try { [IO.File]::WriteAllLines($MarkedFile, $Rows) } catch {
+        Say 'mark.failed' @{ path = $MarkedFile }
+        exit 1
+    }
+}
+if ($FirstArg -in '--safe', '--ignore') {
+    $rows = @(Read-Rows $LastFile 4)
+    $number = Get-RowNumber $SecondArg $rows.Count
+    if (-not $number) { Say 'mark.noItem'; exit 1 }
+    $router, $finding, $details, $text = $rows[$number - 1].Split("`t")
+    # Replace an earlier mark for the same item
+    $keep = @(Read-Rows $MarkedFile 5 | Where-Object {
+        $old = $_.Split("`t")
+        $old[1] -ne $router -or $old[2] -ne $finding -or $old[3] -cne $details
+    })
+    $tag = if ($FirstArg -eq '--safe') { 'safe' } else { 'ignored' }
+    Save-Marks ($keep + "$tag`t$($rows[$number - 1])")
+    if ($tag -eq 'safe') { Say 'mark.savedSafe' @{ item = $text } } else { Say 'mark.savedIgnored' @{ item = $text } }
+    Say 'mark.undo' @{ command = "wificheck --unmark $($keep.Count + 1)" }
+    exit 0
+}
+if ($FirstArg -eq '--marked') {
+    $rows = @(Read-Rows $MarkedFile 5)
+    if (-not $rows.Count) { Say 'mark.none' }
+    for ($n = 0; $n -lt $rows.Count; $n++) {
+        $tag, $router, $finding, $details, $text = $rows[$n].Split("`t")
+        $tag = if ($tag -eq 'safe') { t 'mark.safe' } else { t 'mark.ignored' }
+        Write-Host "  $($n + 1). $(t 'mark.listed' @{ item = $text; tag = $tag; router = $router })"
+    }
+    exit 0
+}
+if ($FirstArg -eq '--unmark') {
+    $rows = @(Read-Rows $MarkedFile 5)
+    if ($SecondArg -eq 'all') { $rows = @() }
+    else {
+        $number = Get-RowNumber $SecondArg $rows.Count
+        if (-not $number) { Say 'mark.noMark' @{ command = 'wificheck --marked' }; exit 1 }
+        $rows = @(for ($n = 0; $n -lt $rows.Count; $n++) { if ($n -ne $number - 1) { $rows[$n] } })
+    }
+    if (Test-Path -LiteralPath $MarkedFile) { Save-Marks $rows }
+    Say 'mark.removed'
+    exit 0
 }
 
 if ($FirstArg -eq '--forget') {
@@ -107,7 +164,9 @@ if ($FirstArg -eq '--about') {
     exit 0
 }
 if ($FirstArg.StartsWith('-') -and $FirstArg -notin '--install', '--uninstall', '--home') {
-    foreach ($line in @('wificheck', 'help.check'), @('wificheck --home', 'help.home'), @('wificheck --forget', 'help.forget'),
+    foreach ($line in @('wificheck', 'help.check'), @('wificheck --home', 'help.home'), @('wificheck --safe 1', 'help.safe'),
+        @('wificheck --ignore 1', 'help.ignore'), @('wificheck --marked', 'help.marked'), @('wificheck --unmark 1', 'help.unmark'),
+        @('wificheck --forget', 'help.forget'),
         @('wificheck --install', 'help.install'), @('wificheck --uninstall', 'help.uninstall'), @('wificheck --version', 'help.version'),
         @('wificheck --about', 'help.about')) {
         Write-Host ('{0,-22} {1}' -f $line[0], (t $line[1]))
@@ -184,7 +243,7 @@ $Sites = @('aadcdn.msftauth.net', 'login.microsoftonline.com', 'accounts.google.
 $HttpSites = @('github.com', 'www.paypal.com', 'www.facebook.com', 'login.microsoftonline.com')
 $Tries = 3   # some bad servers only lie part of the time
 
-$Report = @{ Level = 0; Finished = $true; Checks = @(); Facts = @(); Notes = @(); Tip = ''; Issuers = @{}; Meanings = @(); Suspects = @() }
+$Report = @{ Level = 0; Finished = $true; Checks = @(); Facts = @(); Notes = @(); Tip = ''; Issuers = @{}; Meanings = @(); Suspects = @(); Details = @{}; Router = '' }
 
 # The older Windows console has no check mark in its font, so only Windows Terminal gets one
 $Symbols = $env:WT_SESSION -and -not [Console]::IsOutputRedirected
@@ -198,12 +257,15 @@ function Add-Check([string]$Status, [string]$Label, [string]$Finding, [hashtable
     $text = t $Finding $Values
     # Several servers or sites can fail the same check. One row is enough, and the facts list each one
     if (@($Report.Checks | Where-Object { $_.Label -eq $labelText -and $_.Text -eq $text }).Count) { return }
-    $Report.Checks += @{ Status = $Status; Label = $labelText; Text = $text }
+    $Report.Checks += @{ Status = $Status; Finding = $Finding; Label = $labelText; Text = $text }
 }
 function Add-Fact([string]$Label, [string]$Text) { $Report.Facts += @{ Label = (t $Label); Text = $Text } }
 function Add-Caution([string]$Label, [string]$Finding, [hashtable]$Values = @{}) {
     if ($Report.Level -lt 1) { $Report.Level = 1 }
     Add-Check 'caution' $Label $Finding $Values
+}
+function Add-Detail([string]$Finding, [string]$Value) {   # what a mark must match exactly
+    $Report.Details[$Finding] = @($Report.Details[$Finding] | Where-Object { $_ }) + $Value
 }
 function Add-Advice([string]$Key, [hashtable]$Values = @{}) {
     $note = t $Key $Values
@@ -402,12 +464,14 @@ function Test-RouterIdentity($Routers, $Before, $After) {
         if ($twins.Count) {
             $problem = $true
             Add-Caution 'label.router' 'finding.routerShared'
+            Add-Detail 'finding.routerShared' ($twins -join ' ')
             Add-Advice 'advice.router'
             Add-Meaning 'meaning.router'
             Add-Fact 'label.router' (t 'fact.sameAddress' @{ router = $router; hardware = $mac; others = $twins -join ' ' })
         } elseif ($Before[$router] -and $Before[$router] -ne $mac) {
             $problem = $true
             Add-Caution 'label.router' 'finding.routerChanged'
+            Add-Detail 'finding.routerChanged' $Before[$router]
             Add-Advice 'advice.router'
             Add-Meaning 'meaning.router'
             Add-Fact 'label.router' (t 'fact.changedAddress' @{ router = $router; before = $Before[$router]; after = $mac })
@@ -525,6 +589,7 @@ function Invoke-Check {
     if (-not $security) { Add-Check 'info' 'label.wifi' 'finding.wifiUnknown' }
     elseif ($security -match 'WEP') {
         Add-Caution 'label.wifi' 'finding.wifiWeak' @{ type = $security }
+        Add-Detail 'finding.wifiWeak' $security
         Add-Advice 'advice.wifiWeak'
     } elseif ($security -match '^(Open|None)$') {
         Add-Caution 'label.wifi' 'finding.wifiOpen'
@@ -541,6 +606,8 @@ function Invoke-Check {
         if ($inet.ProxyEnable -eq 1 -or $inet.AutoConfigURL) {
             Add-Caution 'label.proxy' 'finding.proxyOn'
             Add-Advice 'advice.proxy'
+            # Without any user name and password in the address
+            Add-Detail 'finding.proxyOn' ("$($inet.ProxyServer) $($inet.AutoConfigURL)" -replace '//[^/@]*@', '//')
         }
     } catch { }
 
@@ -608,6 +675,7 @@ function Invoke-Check {
             Add-Suspect $ip
         } elseif (Test-PrivateAddress $ip) {
             $blocked += $site
+            Add-Detail 'finding.sitesPrivate' "$site $ip"
         } else {
             $status = Test-Certificate $site $ip
             if ($status -eq 'ok') { $good++ }
@@ -638,6 +706,7 @@ function Invoke-Check {
         $names = @($Report.Issuers.Values | Sort-Object -Unique)
         if ($names.Count -eq 1) {
             Add-Caution 'label.secureTraffic' 'finding.trafficInspected' @{ name = $names[0] }
+            Add-Detail 'finding.trafficInspected' $names[0]
             Add-Advice 'advice.trafficInspected'
             Add-Meaning 'meaning.trafficInspected'
         } else { Add-Check 'ok' 'label.secureTraffic' 'finding.trafficClean' }
@@ -656,6 +725,7 @@ function Invoke-Check {
         if ($down.Count -ge 2) { Add-Danger 'label.securePages' 'finding.pagesInsecure' }
         elseif ($down.Count -eq 1) {
             Add-Caution 'label.securePages' 'finding.pagesOneInsecure'
+            Add-Detail 'finding.pagesOneInsecure' $down[0]
             Add-Advice 'advice.pagesOneInsecure'
         } elseif ($secure -gt 0) { Add-Check 'ok' 'label.securePages' 'finding.pagesSecure' @{ count = $secure } }
         if ($down.Count) {
@@ -681,6 +751,7 @@ function Invoke-Check {
                 if ((Invoke-DnsQuery $s $madeUp).Ips.Count -gt 0) {
                     Add-Fact 'label.madeUpAnswers' (t 'fact.madeUpBy' @{ server = $s })
                     Add-Caution 'label.dnsAnswers' 'finding.dnsMadeUp'
+                    Add-Detail 'finding.dnsMadeUp' $s
                     Add-Advice 'advice.dnsMadeUp'
                     break
                 }
@@ -694,6 +765,7 @@ function Invoke-Check {
     # ---- Has this router's DNS changed since last time? ----
     $mac = $null
     foreach ($router in $routers) { if (-not $mac -and $after[$router]) { $mac = $after[$router] } }
+    $Report.Router = $mac
     if ($mac -and $ownDns.Count) {
         try {
             $known = $null
@@ -709,6 +781,7 @@ function Invoke-Check {
                     Add-Fact 'label.newDns' ($added -join ' ')
                     Add-Fact 'label.previousDns' ($known -join ' ')
                     Add-Caution 'label.dnsSettings' 'finding.dnsChanged'
+                    Add-Detail 'finding.dnsChanged' ($added -join ' ')
                     Add-Advice 'advice.dnsChanged' @{ command = 'wificheck --forget' }
                     Add-Meaning 'meaning.dnsChanged'
                     foreach ($s in $added) { Add-Suspect $s }
@@ -740,6 +813,24 @@ try { $portal = Invoke-Check } catch {
     Add-Fact 'label.error' $_.Exception.Message
 }
 
+# A mark counts only for this router, this finding and exactly these details.
+# Control characters are removed because the network chooses some of this text
+$marks = @{}
+foreach ($line in @(Read-Rows $MarkedFile 5)) {
+    $tag, $router, $finding, $details, $text = $line.Split("`t")
+    $marks["$router`t$finding`t$details"] = $tag
+}
+$unmarked = @()
+foreach ($check in $Report.Checks) {
+    if ($check.Status -ne 'caution') { continue }
+    $details = ((@($Report.Details[$check.Finding] | Where-Object { $_ } | Sort-Object -Unique) -join ' ') -replace '\p{Cc}').Trim()
+    if (-not $details) { $details = '-' }
+    $item = "$($Report.Router)`t$($check.Finding)`t$details"
+    $tag = if ($Report.Router) { $marks[$item] }
+    if ($tag) { $check.Text += "  [$(if ($tag -eq 'safe') { t 'mark.safe' } else { t 'mark.ignored' })]" }
+    else { $unmarked += "$item`t$("$($check.Label): $($check.Text)" -replace '\p{Cc}')" }
+}
+
 if ($Report.Level -eq 2) {
     $rc = 2
     Show-Banner (t 'result.danger') 'DarkRed' 'White' 'danger'
@@ -764,6 +855,7 @@ if ($Report.Level -eq 2) {
 } elseif ($Report.Level -eq 1) {
     $rc = 1
     Show-Banner (t 'result.caution') 'Yellow' 'Black'
+    if (-not $unmarked.Count) { Say 'mark.allMarked'; Write-Host '' }
     Write-Host (t 'result.whatToDo') -ForegroundColor White
     foreach ($note in $Report.Notes) { Write-Wrapped '  - ' $note }
 } else {
@@ -794,6 +886,23 @@ if ($Report.Facts.Count) {
     Write-Host ''
     Write-Host (t 'result.details') -ForegroundColor White
     foreach ($fact in $Report.Facts) { Write-Host ('  {0,-17} {1}' -f $fact.Label, $fact.Text) }
+}
+# Only a CAUTION result offers this, so signs of tampering can't be hidden
+$offer = $rc -eq 1 -and $Report.Router -and $unmarked.Count
+try {
+    if (Test-Path -LiteralPath $LastFile) { Remove-Item -LiteralPath $LastFile }
+    if ($offer) {
+        [void][IO.Directory]::CreateDirectory($StateDir)
+        [IO.File]::WriteAllLines($LastFile, [string[]]$unmarked)
+    }
+} catch { $offer = $false }
+if ($offer) {
+    Write-Host ''
+    Write-Host (t 'mark.title') -ForegroundColor White
+    for ($n = 0; $n -lt $unmarked.Count; $n++) { Write-Host "  $($n + 1). $($unmarked[$n].Split("`t")[3])" }
+    Write-Wrapped '  ' (t 'mark.howSafe' @{ command = 'wificheck --safe 1' })
+    Write-Wrapped '  ' (t 'mark.howIgnore' @{ command = 'wificheck --ignore 1' })
+    Write-Wrapped '  ' (t 'mark.stillListed')
 }
 if ($Report.Suspects.Count) {   # only links, so wificheck itself never contacts the registry
     Write-Host ''

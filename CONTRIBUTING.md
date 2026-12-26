@@ -64,6 +64,8 @@ npm run build -- --out ~/Desktop/wificheck
   "Details for IT".
 - Say what an attacker *could* do, and don't claim it happened. Add an explanation under `meaning` in
   `locales/en.json` for each new problem.
+- For a new CAUTION, save what it depends on, such as the DNS server, with `detail` in `unix.sh` and
+  `Add-Detail` in `windows.ps1`. If that changes, a mark on the item stops counting.
 - Prefer CAUTION when a sign can have a normal cause. DO NOT USE is for strong evidence of tampering.
 
 ### Translate
