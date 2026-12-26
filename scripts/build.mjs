@@ -81,8 +81,9 @@ function zip(name, content) {
 }
 
 try {
-  const out = join(outputDir(), version());
-  const script = combine();
+  const number = version();
+  const out = join(outputDir(), number);
+  const script = combine().replaceAll('@VERSION@', number);
   mkdirSync(out, { recursive: true });
   // The script installs itself when its name starts with "Install", and checks the network otherwise
   const files = {

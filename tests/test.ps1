@@ -38,6 +38,9 @@ $pathBefore = Get-UserPath
 $run = Invoke-Tool $terminal '--help'
 Assert 'terminal version' ($run.Code -eq 0 -and $run.Text -match '--install') $run.Text
 
+$run = Invoke-Tool $terminal '--version'
+Assert '--version' ($run.Code -eq 0 -and $run.Text.Contains("wificheck $version")) $run.Text
+
 $run = Invoke-Tool $installer
 Assert 'install' ($run.Code -eq 0) $run.Text
 Assert 'command file exists' (Test-Path -LiteralPath $command)

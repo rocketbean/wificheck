@@ -115,6 +115,9 @@ if [ -e "$WORK/elsewhere/$VERSION/wificheck-mac-linux.zip" ] && [ ! -e "$WORK/pr
 output=$(build_in '{"outputDir": ""}')
 case "$?$output" in 1*"needs a folder path"*) pass "empty outputDir is refused" ;; *) fail "empty outputDir is refused" "$output" ;; esac
 
+output=$(bash "$WORK/wificheck" --version)
+if [ "$output" = "wificheck $VERSION" ]; then pass "--version"; else fail "--version" "$output"; fi
+
 expect "first visit"             ""         0 "OK - NO PROBLEMS FOUND" "first visit"
 expect "second visit"            ""         0 "OK - NO PROBLEMS FOUND" "same as last time"
 expect "wrong certificate"       badcert    2 "DO NOT USE THIS WI-FI" "github.com -> 203.0.113.5"

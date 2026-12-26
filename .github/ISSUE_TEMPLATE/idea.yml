@@ -1,0 +1,15 @@
+name: Idea
+description: Suggest a new check or an improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: For a new check, say what it would look for and what normal causes could set it off.

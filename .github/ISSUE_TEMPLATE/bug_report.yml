@@ -1,0 +1,38 @@
+name: Problem or wrong result
+description: Something broke, or the result doesn't look right
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If wificheck says DO NOT USE THIS WI-FI, disconnect first and use another connection to write this.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: What wificheck showed
+      description: Copy the text from the window. Remove hardware addresses (like 02:00:00:00:00:01) and anything else private.
+      render: text
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [Windows, Mac, Linux]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: System version and wificheck version
+      description: Type wificheck --version to see the second one.
+      placeholder: Windows 11, wificheck 0.1.0
+  - type: input
+    id: network
+    attributes:
+      label: Kind of network
+      placeholder: Home, office, hotel, phone hotspot, VPN on
