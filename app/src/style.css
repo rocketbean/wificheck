@@ -1,9 +1,8 @@
-/* Blue means a finished check found nothing. Before that the top is navy, so the panel never looks
-   more certain than it is. White text needs a blue no lighter than this, and blue text the darkest one. */
+/* Bright blue means a finished check found nothing. Before that the panel is a dim navy, so it never
+   looks more certain than it is. */
 :root {
-  --blue: oklch(.565 .186 256); --blue-dark: oklch(.49 .19 260); --blue-text: oklch(.4 .16 260); --navy: oklch(.28 .07 262);
-  --caution: oklch(.84 .15 82); --caution-ink: oklch(.27 .05 70); --danger: oklch(.49 .185 27); --danger-dark: oklch(.43 .165 27); --danger-text: oklch(.4 .15 27);
-  --ink: oklch(.24 .035 262); --muted: oklch(.36 .04 262);
+  --blue: oklch(.565 .186 256); --blue-dark: oklch(.49 .19 260);
+  --ink: oklch(.97 .008 262); --muted: oklch(.82 .025 262); --line: rgb(255 255 255 / .13); --edge: rgb(255 255 255 / .45);
   --out: cubic-bezier(.16, 1, .3, 1);
   font: 14px/1.45 -apple-system, "Segoe UI", system-ui, sans-serif; color: var(--ink);
   -webkit-font-smoothing: antialiased;
@@ -15,31 +14,40 @@ body { overflow: hidden; user-select: none; -webkit-user-select: none; cursor: d
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 button:focus-visible, summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 6px; }
 
-/* Everything below the top takes a light tint of its color: --back, then --bar and --box on it */
-.panel { --head: var(--navy); --back: oklch(.8 .05 262); --bar: oklch(.86 .035 262); --box: oklch(.925 .018 262); --line: oklch(.79 .045 262); --edge: oklch(.54 .06 262); --accent: var(--blue); --accent-dark: var(--blue-dark); --link: var(--blue-text); position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--back); transition: transform .28s var(--out), background-color .4s; }
-.panel.ok { --head: var(--blue); --back: oklch(.81 .095 256); --bar: oklch(.87 .065 256); --box: oklch(.93 .035 256); --line: oklch(.8 .085 256); --edge: oklch(.54 .11 256); }
-.panel.caution { --head: var(--caution); --back: oklch(.885 .115 85); --bar: oklch(.92 .08 85); --box: oklch(.955 .045 86); --line: oklch(.83 .1 82); --edge: oklch(.55 .09 75); }
-.panel.danger { --head: var(--danger); --accent: var(--danger); --accent-dark: var(--danger-dark); --link: var(--danger-text); --back: oklch(.815 .09 22); --bar: oklch(.87 .06 22); --box: oklch(.93 .031 22); --line: oklch(.8 .085 22); --edge: oklch(.55 .12 24); }
+/* --base is the dark background, --glow the light on it, --tone and --tone-2 the ring and
+   status icon, --glass the boxes */
+.panel { --base: oklch(.19 .045 264); --glow: oklch(.4 .08 262); --tone: oklch(.84 .035 262); --tone-2: oklch(.55 .07 262); --glass: oklch(.34 .05 262 / .62); --button: linear-gradient(100deg, oklch(.5 .19 264), oklch(.55 .15 244)); --link: oklch(.83 .095 245); position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--base); transition: transform .28s var(--out), background-color .5s; }
+.panel.ok { --base: oklch(.21 .085 264); --glow: oklch(.52 .2 260); --tone: oklch(.86 .1 225); --tone-2: oklch(.6 .19 258); --glass: oklch(.35 .13 262 / .62); }
+.panel.caution { --base: oklch(.21 .04 70); --glow: oklch(.5 .11 72); --tone: oklch(.86 .15 85); --tone-2: oklch(.66 .15 60); --glass: oklch(.35 .065 70 / .68); }
+.panel.danger { --base: oklch(.2 .07 22); --glow: oklch(.51 .2 26); --tone: oklch(.8 .11 22); --tone-2: oklch(.6 .23 27); --glass: oklch(.33 .1 22 / .68); --button: linear-gradient(100deg, oklch(.5 .2 24), oklch(.54 .2 32)); --link: oklch(.85 .08 22); }
+.panel::after { content: ""; position: absolute; inset: 0; border: 1px solid rgb(255 255 255 / .16); border-radius: 12px; pointer-events: none; }
+.sky { position: absolute; inset: 0; overflow: hidden; color: var(--glow); transition: color .5s; background: radial-gradient(circle 300px at 12% 4%, currentColor, transparent), radial-gradient(circle 260px at 100% 78%, currentColor, transparent); }
+
+/* A ring of light around the status icon, and a large one behind the boxes. The filter is on the
+   outside because a mask would cut the glow off */
+.glow-ring { position: absolute; filter: drop-shadow(0 0 7px var(--tone-2)); }
+.glow-ring::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 200deg, var(--tone-2), var(--tone), var(--tone-2)); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); }
+.sky .glow-ring { width: 330px; height: 330px; left: 128px; top: 150px; opacity: .75; }
+.mark .glow-ring { inset: 0; animation: arrive .4s var(--out); }
+.checking .mark .glow-ring::before { background: conic-gradient(transparent 20%, var(--tone)); animation: turn 1.4s linear infinite; }
 .panel.behind { transform: translateX(-25%); }
 .settings { z-index: 1; }
 .slide-enter-active, .slide-leave-active { transition: transform .28s var(--out); }
 .slide-enter-from, .slide-leave-to { transform: translateX(100%); }
 
-header { flex: none; position: relative; overflow: hidden; padding: 12px 18px; color: #fff; background: var(--head); transition: background-color .4s, color .4s; }
-.caution header { color: var(--caution-ink); }
+header { flex: none; position: relative; padding: 12px 18px; }
 .bar { position: relative; z-index: 1; display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 14px; }
 .settings .bar { justify-content: flex-start; gap: 8px; }
 .settings header { padding: 16px 18px; }
 .settings h1 { font-size: 20px; letter-spacing: -.01em; }
-.settings .ring { left: 32px; }
 .icon-button { width: 30px; height: 30px; margin: 0 -6px; display: grid; place-items: center; border-radius: 7px; transition: background-color .15s; }
 .icon-button:hover { background: rgb(127 127 127 / .25); }
-.answer { position: relative; display: flex; gap: 16px; align-items: center; margin: 12px 0 12px; }
-.mark { flex: none; position: relative; display: grid; }
+.answer { position: relative; display: flex; gap: 14px; align-items: center; margin: 12px 0 12px; }
+.mark { flex: none; position: relative; display: grid; place-items: center; width: 70px; height: 70px; color: var(--tone); }
 .mark svg { position: relative; animation: arrive .4s var(--out); }
 .words { animation: rise .3s var(--out); }
 .answer h1 { font-size: 23px; font-weight: 750; line-height: 1.15; letter-spacing: -.015em; text-wrap: balance; }
-.answer p { font-size: 14px; margin-top: 4px; }
+.answer p { font-size: 13px; margin-top: 4px; color: oklch(.93 .015 262); }
 
 /* Wi-Fi rings around the mark. They spread while a check runs */
 .ring { position: absolute; left: 50%; top: 50%; width: 440px; height: 440px; margin: -220px; border: 2px solid currentColor; border-radius: 50%; opacity: .1; }
@@ -53,40 +61,40 @@ header { flex: none; position: relative; overflow: hidden; padding: 12px 18px; c
 .checking .icon-scan .wave + .wave { animation-delay: .25s; }
 
 /* The mark inside a filled icon takes the color behind the icon */
-.cut { stroke: #fff; }
-header .cut { stroke: var(--head); }
+.cut { stroke: var(--base); }
 .draw { stroke-dasharray: 1; animation: draw .4s .12s var(--out) backwards; }
 
-.body { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 14px; }
+.body { position: relative; flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 14px; }
 .body > * { flex: none; animation: rise .32s var(--out) backwards; }
 .body > :nth-child(2) { animation-delay: .05s; }
 .body > :nth-child(n+3) { animation-delay: .1s; }
 .body > :not(.group) { padding: 0 4px; }
-.group { background: var(--box); border: 1px solid var(--line); border-radius: 10px; padding: 0 14px; list-style: none; }
+.group { background: var(--glass); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border: 1px solid var(--line); border-top-color: rgb(255 255 255 / .28); border-radius: 10px; padding: 0 14px; list-style: none; }
 .group > * { padding: 12px 0; border-top: 1px solid var(--line); }
 .group > :first-child { border-top: 0; }
 h2, h3 { font-size: 14px; font-weight: 700; }
 .body section p { margin-top: 4px; user-select: text; -webkit-user-select: text; }
 .quiet { color: var(--muted); font-size: 13px; }
-.error { color: var(--danger-text); font-weight: 600; }
+.error { color: oklch(.83 .1 22); font-weight: 600; }
 ol { padding-left: 20px; }
 ol li { padding: 4px 0 4px 4px; }
 ol li::marker { font-weight: 700; }
 .actions { display: flex; gap: 8px; align-items: center; min-height: 32px; margin-top: 8px; animation: rise .25s var(--out); }
 .small { height: 32px; padding: 0 14px; border: 1px solid var(--edge); border-radius: 7px; font-size: 13px; font-weight: 600; }
-.small:hover, .second:hover { background: var(--back); border-color: var(--muted); }
+.small:hover, .second:hover { background: rgb(255 255 255 / .1); border-color: var(--muted); }
 .tag { display: inline-flex; gap: 5px; align-items: center; height: 26px; padding: 0 9px; color: #fff; background: var(--blue-dark); border-radius: 6px; font-size: 13px; font-weight: 600; }
 .link { display: inline-flex; gap: 5px; align-items: center; color: var(--link); font-weight: 600; font-size: 13px; text-align: left; padding: 4px 0; }
 .link:hover { text-decoration: underline; }
 
 .checks li, .tests li { display: flex; gap: 11px; padding: 10px 0; animation: rise .3s calc(.1s + var(--row) * 40ms) var(--out) backwards; }
 .checks svg { flex: none; color: var(--muted); }
-.checks svg.ok { color: var(--blue); }
-.checks svg.danger { color: var(--danger); }
+.checks svg.ok { color: oklch(.8 .115 235); }
+.checks svg.danger { color: var(--tone); }
 .checks b { display: block; }
-.tests li { align-items: center; padding: 8px 0; font-weight: 600; }
+.group > .tests { padding: 4px 0; list-style: none; }
+.tests li { align-items: center; padding: 6px 0; font-weight: 600; }
 .tests i { width: 8px; height: 8px; margin: 0 6px; border-radius: 50%; background: var(--edge); }
-.checking .tests i { background: var(--blue); animation: signal 1.5s calc(var(--row) * .12s) ease-in-out infinite; }
+.checking .tests i { background: oklch(.8 .115 235); animation: signal 1.5s calc(var(--row) * .12s) ease-in-out infinite; }
 
 summary { display: flex; justify-content: space-between; align-items: center; color: var(--link); font-weight: 600; font-size: 13px; cursor: pointer; list-style: none; }
 summary::-webkit-details-marker { display: none; }
@@ -97,20 +105,20 @@ dl { font-size: 13px; user-select: text; -webkit-user-select: text; }
 dt { color: var(--muted); }
 dd { margin: 0 0 6px; overflow-wrap: anywhere; }
 
-footer { flex: none; display: grid; gap: 12px; padding: 14px; background: var(--bar); border-top: 1px solid var(--line); transition: background-color .4s; }
+footer { position: relative; flex: none; display: grid; gap: 12px; padding: 14px; background: rgb(0 0 0 / .28); border-top: 1px solid var(--line); }
 .main, .second { height: 44px; border-radius: 9px; font-size: 15px; font-weight: 650; }
-.main { background: var(--accent); color: #fff; }
-.main:hover { background: var(--accent-dark); }
-.main:disabled { background: var(--back); color: var(--muted); cursor: default; }
+.main { background: var(--button); color: #fff; box-shadow: inset 0 1px rgb(255 255 255 / .25); }
+.main:hover { filter: brightness(.9); }
+.main:disabled { filter: none; box-shadow: none; background: rgb(255 255 255 / .1); color: var(--muted); cursor: default; }
 .second { border: 1px solid var(--edge); }
 .main, .second, .small { transition: background-color .15s, border-color .15s, color .15s, transform .15s var(--out); }
 .main:active:enabled, .second:active:enabled, .small:active { transform: scale(.975); }
 
 .switch { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; font-weight: 550; }
 footer .switch { padding: 0 4px; }
-.switch i { flex: none; width: 38px; height: 22px; border-radius: 11px; background: oklch(.5 .035 262); position: relative; transition: background-color .2s; }
+.switch i { flex: none; width: 38px; height: 22px; border-radius: 11px; background: oklch(.55 .03 262); position: relative; transition: background-color .2s; }
 .switch i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .25s var(--out); }
-.switch[aria-checked="true"] i { background: var(--blue); }
+.switch[aria-checked="true"] i { background: oklch(.62 .18 254); }
 .switch[aria-checked="true"] i::after { transform: translateX(16px); }
 .row { display: flex; gap: 12px; align-items: center; justify-content: space-between; width: 100%; }
 .row > div { flex: 1; }
@@ -122,6 +130,7 @@ footer .switch { padding: 0 4px; }
 /* Text starts readable, because a hidden window can pause an animation at its first frame */
 @keyframes rise { from { opacity: .5; transform: translateY(8px); } }
 @keyframes arrive { from { transform: scale(.7); } }
+@keyframes turn { to { transform: rotate(1turn); } }
 @keyframes draw { from { stroke-dashoffset: 1; } }
 @keyframes signal { 50% { opacity: .25; } }
 @keyframes spread { from { opacity: .4; transform: scale(.12); } to { opacity: 0; transform: scale(1); } }

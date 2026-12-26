@@ -116,6 +116,7 @@ onUnmounted(() => clearInterval(clock));
 
 <template>
   <main class="panel" :class="[view.color, { checking: state.checking, behind: showSettings }]" :inert="showSettings">
+    <div class="sky" aria-hidden="true"><i class="glow-ring"></i></div>
     <header>
       <div class="bar">
         <span>WifiCheck</span>
@@ -124,7 +125,8 @@ onUnmounted(() => clearInterval(clock));
       <div class="answer" role="status">
         <div class="mark">
           <i v-for="ring in 3" :key="ring" class="ring" aria-hidden="true"></i>
-          <Icon :key="view.icon" :name="view.icon" :size="56" />
+          <i class="glow-ring" aria-hidden="true"></i>
+          <Icon :key="view.icon" :name="view.icon" :size="36" />
         </div>
         <div :key="view.title" class="words">
           <h1>{{ view.title }}</h1>
@@ -139,12 +141,12 @@ onUnmounted(() => clearInterval(clock));
         <p>{{ state.problem }}</p>
         <section><h2>{{ t('result.whatToDo') }}</h2><p>{{ t('result.notCheckedAdvice') }}</p></section>
       </div>
-      <template v-else-if="state.checking || !result">
+      <div v-else-if="state.checking || !result" class="group">
         <p>{{ t(state.checking ? 'app.wait' : 'app.newHelp') }}</p>
-        <ul class="group tests">
+        <ul class="tests">
           <li v-for="(label, index) in tests" :key="label" :style="{ '--row': index }"><i aria-hidden="true"></i>{{ t(label) }}</li>
         </ul>
-      </template>
+      </div>
 
       <template v-else>
         <div v-if="cautions.length" class="group">
@@ -184,20 +186,21 @@ onUnmounted(() => clearInterval(clock));
           </li>
         </ul>
 
-        <section v-if="result.tip"><h2>{{ t('result.tip') }}</h2><p>{{ result.tip }}</p></section>
-
-        <details>
-          <summary>{{ t('result.details') }}<Icon name="down" :size="16" /></summary>
-          <div class="inside">
-            <dl><template v-for="(fact, index) in result.facts" :key="index"><dt>{{ fact.label }}</dt><dd>{{ fact.text }}</dd></template></dl>
-            <button class="link" @click="copyDetails"><Icon v-if="copied" name="tick" :size="14" />{{ t(copied ? 'app.copied' : 'app.copyDetails') }}</button>
-            <template v-if="result.suspects.length">
-              <p class="quiet">{{ t('lookup.help') }}</p>
-              <button v-for="address in result.suspects" :key="address" class="link" @click="run('look_up', { address })">{{ t('app.whoOwns', { address }) }}</button>
-            </template>
-          </div>
-        </details>
-        <p class="quiet">{{ checkedText }}. {{ t('app.neverClickPast') }}</p>
+        <div class="group">
+          <section v-if="result.tip"><h2>{{ t('result.tip') }}</h2><p>{{ result.tip }}</p></section>
+          <details>
+            <summary>{{ t('result.details') }}<Icon name="down" :size="16" /></summary>
+            <div class="inside">
+              <dl><template v-for="(fact, index) in result.facts" :key="index"><dt>{{ fact.label }}</dt><dd>{{ fact.text }}</dd></template></dl>
+              <button class="link" @click="copyDetails"><Icon v-if="copied" name="tick" :size="14" />{{ t(copied ? 'app.copied' : 'app.copyDetails') }}</button>
+              <template v-if="result.suspects.length">
+                <p class="quiet">{{ t('lookup.help') }}</p>
+                <button v-for="address in result.suspects" :key="address" class="link" @click="run('look_up', { address })">{{ t('app.whoOwns', { address }) }}</button>
+              </template>
+            </div>
+          </details>
+          <p class="quiet">{{ checkedText }}. {{ t('app.neverClickPast') }}</p>
+        </div>
       </template>
     </div>
 
