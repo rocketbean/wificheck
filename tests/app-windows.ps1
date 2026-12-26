@@ -32,8 +32,10 @@ npm run build | Out-Null
 $terminal = (Resolve-Path "dist\$version\wificheck.cmd").Path
 Pop-Location
 cmd /c "`"$terminal`" --install < nul" | Out-Null
+$terminalIcon = Join-Path ([Environment]::GetFolderPath('Desktop')) 'WifiCheck terminal.lnk'
+Assert 'install the terminal version' (Test-Path -LiteralPath $terminalIcon)
 
-Start-Process (Get-ChildItem $Files -Filter *.exe)[0].FullName -ArgumentList '/S' -Wait
+Start-Process @(Get-ChildItem $Files -Recurse -Filter *.exe)[0].FullName -ArgumentList '/S' -Wait
 $entry = Get-Uninstaller
 Assert 'install the app' ([bool]$entry)
 $folder = $entry.InstallLocation.Trim('"')
@@ -42,6 +44,7 @@ Assert 'the app is where Windows says' (Test-Path -LiteralPath $exe)
 
 # Removing the terminal version must leave the app alone
 cmd /c "`"$terminal`" --uninstall < nul" | Out-Null
+Assert 'remove the terminal version' (-not (Test-Path -LiteralPath $terminalIcon))
 Assert 'the app survives removing the terminal version' (Test-Path -LiteralPath $exe)
 Assert 'the app keeps its Start menu entry' ([bool](Get-ChildItem ([Environment]::GetFolderPath('Programs')) -Recurse -Filter 'WifiCheck.lnk'))
 

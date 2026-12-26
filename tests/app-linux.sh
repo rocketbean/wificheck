@@ -2,7 +2,8 @@
 # Installs the built Linux app, opens it on a virtual screen and waits for an automatic check.
 # Usage: xvfb-run dbus-run-session bash tests/app-linux.sh <folder with the .deb and .AppImage> <folder for screenshots>
 set -u
-FILES=$1; SHOTS=$2
+SHOTS=$2
+DEB=$(realpath "$(find "$1" -name '*.deb')"); APPIMAGE=$(realpath "$(find "$1" -name '*.AppImage')")
 SETTINGS="$HOME/.config/io.github.rocketbean.wificheck/settings.json"
 mkdir -p "$SHOTS" "${SETTINGS%/*}"
 fail() { echo "FAIL  $1"; scrot "$SHOTS/failed.png"; exit 1; }
@@ -28,14 +29,14 @@ try_app() {  # name, command...
   pass "$name: opens and checks by itself"
 }
 
-sudo apt-get install -y "$(realpath "$FILES"/*.deb)" >/dev/null || fail "install the .deb"
+sudo apt-get install -y "$DEB" >/dev/null || fail "install the .deb"
 pass "install the .deb"
 try_app deb wificheck-app
-sudo apt-get remove -y "$(dpkg-deb -f "$FILES"/*.deb Package)" >/dev/null || fail "remove the .deb"
+sudo apt-get remove -y "$(dpkg-deb -f "$DEB" Package)" >/dev/null || fail "remove the .deb"
 command -v wificheck-app >/dev/null && fail "remove the .deb"
 pass "remove the .deb"
 
-chmod +x "$FILES"/*.AppImage
+chmod +x "$APPIMAGE"
 # The test computer has no FUSE, so the AppImage unpacks itself instead of mounting
 export APPIMAGE_EXTRACT_AND_RUN=1
-try_app appimage "$FILES"/*.AppImage
+try_app appimage "$APPIMAGE"
