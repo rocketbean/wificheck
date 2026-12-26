@@ -42,8 +42,8 @@ Checks
 In the terminal the result is a green, yellow or red bar. Terminals that can't show ✓ and ✗ get
 `[OK]` and `[X]`.
 
-> **Status: early version.** Tested on macOS, and in a Linux container.
-> The Windows part has only been tested in PowerShell on a Mac, and still needs a run on a real Windows PC.
+> **Status: early version.** Tested on macOS, Linux and Windows, but on Windows only on GitHub's
+> test computers. They have no Wi-Fi, so Wi-Fi security detection there is untested.
 
 ## Install
 
