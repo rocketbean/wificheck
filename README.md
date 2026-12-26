@@ -93,6 +93,7 @@ On Linux, the check needs `curl` and `dig`. If one is missing, the installer off
 | `wificheck --install` | Installs it for this user, from a copy you downloaded or built |
 | `wificheck --uninstall` | Removes everything it installed |
 | `wificheck --version` | Shows the version |
+| `wificheck --about` | Shows the version, author and links |
 | `wificheck 1.2.3.4` | Also tests the DNS server at that address |
 
 Only use `--home` on a network you own or look after. It contacts every address on the local
@@ -159,6 +160,12 @@ No. [Privacy](#privacy) lists everything it contacts.
 
 No, only on Windows, Mac and Linux computers.
 
+### Can I use it in another language?
+
+Only English is included so far. Once a translation is added, wificheck uses your system's language,
+or the one you set in `WIFICHECK_LANG`. [CONTRIBUTING.md](CONTRIBUTING.md#translate) explains how to
+add one.
+
 ### How do I update it?
 
 Download the new version and run its installer. It replaces the old one.
@@ -187,6 +194,7 @@ Bash part for Mac and Linux, and each system runs only its own part. The build j
 - `src/windows.ps1`, the Windows part
 - `src/unix.sh`, the Mac and Linux part
 - `src/launcher.cmd`, which starts the Windows part
+- `locales/en.json`, the text people see, along with any translations next to it
 
 [`python/wifi_check.py`](python/wifi_check.py) is a separate version for Python 3.8 or newer. It
 has JSON output, but not the ARP, DNS history, HTTPS downgrade or home checks. To compare answers, it
@@ -197,6 +205,10 @@ also contacts Cloudflare or Google DNS.
 Bug reports, ideas and code are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to build,
 test and send a change. Please report security problems privately, as described in
 [SECURITY.md](SECURITY.md).
+
+## Author
+
+Made by Nikko Mesina ([GitHub](https://github.com/rocketbean)).
 
 ## License
 

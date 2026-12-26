@@ -34,12 +34,32 @@ function Invoke-Tool([string]$File, [string[]]$Arguments) {
 }
 
 $pathBefore = Get-UserPath
+$env:WIFICHECK_LANG = 'en'
 
 $run = Invoke-Tool $terminal '--help'
 Assert 'terminal version' ($run.Code -eq 0 -and $run.Text -match '--install') $run.Text
 
 $run = Invoke-Tool $terminal '--version'
 Assert '--version' ($run.Code -eq 0 -and $run.Text.Contains("wificheck $version")) $run.Text
+
+$run = Invoke-Tool $terminal '--about'
+Assert '--about' ($run.Code -eq 0 -and $run.Text -match 'Nikko Mesina') $run.Text
+
+# A made-up language, xx, with an accent, a quote and characters PowerShell treats as special
+$project = Join-Path ([IO.Path]::GetTempPath()) 'wificheck translated'
+[void](New-Item -ItemType Directory -Force $project)
+foreach ($part in 'src', 'scripts', 'locales', 'package.json', 'build.config.json') {
+    Copy-Item -Recurse -Force (Join-Path (Split-Path $PSScriptRoot) $part) $project
+}
+$json = '{"help": {"home": "r\u00e9seau, c''est $HOME `n"}}'
+[IO.File]::WriteAllText((Join-Path $project 'locales\xx.json'), $json)
+[void](node (Join-Path $project 'scripts\build.mjs'))
+$env:WIFICHECK_LANG = 'xx_ZZ.UTF-8'
+$run = Invoke-Tool (Join-Path $project "dist\$version\wificheck.cmd") '--help'
+$env:WIFICHECK_LANG = 'en'
+# The accent can change on its way through the test's own console, so it isn't compared
+Assert 'translated text' ($run.Code -eq 0 -and $run.Text.Contains('seau, c''est $HOME `n') -and $run.Text.Contains('remove WiFi Check')) $run.Text
+Remove-Item -Recurse -Force $project
 
 $run = Invoke-Tool $installer
 Assert 'install' ($run.Code -eq 0) $run.Text
