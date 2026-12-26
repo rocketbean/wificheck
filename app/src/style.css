@@ -17,16 +17,26 @@ button:focus-visible, summary:focus-visible { outline: 2px solid currentColor; o
 /* --base is the dark background, --glow the light on it, --tone and --tone-2 the ring and
    status icon, --glass the boxes */
 .panel { --base: oklch(.19 .045 264); --glow: oklch(.4 .08 262); --tone: oklch(.84 .035 262); --tone-2: oklch(.55 .07 262); --glass: oklch(.34 .05 262 / .62); --button: linear-gradient(100deg, oklch(.5 .19 264), oklch(.55 .15 244)); --link: oklch(.83 .095 245); position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--base); transition: transform .28s var(--out), background-color .5s; }
-.panel.ok { --base: oklch(.21 .085 264); --glow: oklch(.52 .2 260); --tone: oklch(.86 .1 225); --tone-2: oklch(.6 .19 258); --glass: oklch(.35 .13 262 / .62); }
-.panel.caution { --base: oklch(.21 .04 70); --glow: oklch(.5 .11 72); --tone: oklch(.86 .15 85); --tone-2: oklch(.66 .15 60); --glass: oklch(.35 .065 70 / .68); }
-.panel.danger { --base: oklch(.2 .07 22); --glow: oklch(.51 .2 26); --tone: oklch(.8 .11 22); --tone-2: oklch(.6 .23 27); --glass: oklch(.33 .1 22 / .68); --button: linear-gradient(100deg, oklch(.5 .2 24), oklch(.54 .2 32)); --link: oklch(.85 .08 22); }
+.panel.ok { --base: oklch(.21 .085 264); --glow: oklch(.52 .2 260); --tone: oklch(.87 .13 212); --tone-2: oklch(.64 .2 258); --glass: oklch(.35 .13 262 / .62); }
+.panel.caution { --base: oklch(.21 .04 70); --glow: oklch(.5 .11 72); --tone: oklch(.88 .165 92); --tone-2: oklch(.7 .17 58); --glass: oklch(.35 .065 70 / .68); }
+.panel.danger { --base: oklch(.2 .07 22); --glow: oklch(.51 .2 26); --tone: oklch(.8 .125 20); --tone-2: oklch(.63 .24 25); --glass: oklch(.33 .1 22 / .68); --button: linear-gradient(100deg, oklch(.5 .2 24), oklch(.54 .2 32)); --link: oklch(.85 .08 22); }
 .panel::after { content: ""; position: absolute; inset: 0; border: 1px solid rgb(255 255 255 / .16); border-radius: 12px; pointer-events: none; }
 .sky { position: absolute; inset: 0; overflow: hidden; color: var(--glow); transition: color .5s; background: radial-gradient(circle 300px at 12% 4%, currentColor, transparent), radial-gradient(circle 260px at 100% 78%, currentColor, transparent); }
 
-/* The logo behind the boxes, moving slowly as if it's searching */
-.sky svg { position: absolute; right: -62px; bottom: 44px; color: var(--tone); opacity: .13; animation: search 24s ease-in-out infinite; }
-.sky .wave { animation: signal 6s ease-in-out infinite; }
-.sky .wave + .wave { animation-delay: 1s; }
+/* The logo in neon behind the boxes. It draws itself, then the glass turns slowly */
+.neon { position: absolute; left: 118px; top: 176px; width: 300px; height: 300px; opacity: .7; }
+.neon svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.neon .core { stroke-width: .26; }
+.neon .glow { stroke-width: .8; opacity: .8; }
+.neon .waves .core { stroke-width: .34; }
+.neon .waves .line:first-child { stroke-width: 1.3; }
+.neon .glass { transform-origin: 42.9% 42.9%; animation: turn 90s linear infinite; }
+.neon .line { stroke-dasharray: 1; animation: draw 2s .2s cubic-bezier(.65, 0, .35, 1) backwards; }
+.neon .glass .line + .line { animation-duration: .6s; animation-delay: 1.9s; }
+.neon .waves .line { animation-duration: .7s; animation-delay: 1.5s; }
+.neon .waves .line:nth-child(2) { animation-delay: 1.8s; }
+.neon .waves .line:nth-child(3) { animation-delay: 2.1s; }
+.settings .neon .line { animation: none; }
 
 /* A ring of light around the status icon. The filter is on the outside because a mask would cut the
    glow off */
@@ -48,7 +58,7 @@ header { flex: none; position: relative; padding: 12px 18px; }
 .icon-button:hover { background: rgb(127 127 127 / .25); }
 .answer { position: relative; display: flex; gap: 14px; align-items: center; margin: 12px 0 12px; }
 .mark { flex: none; position: relative; display: grid; place-items: center; width: 70px; height: 70px; color: var(--tone); }
-.mark svg { position: relative; animation: arrive .4s var(--out); }
+.mark svg { position: relative; filter: drop-shadow(0 0 5px var(--tone-2)); animation: arrive .4s var(--out); }
 .words { animation: rise .3s var(--out); }
 .answer h1 { font-size: 23px; font-weight: 750; line-height: 1.15; letter-spacing: -.015em; text-wrap: balance; }
 .answer p { font-size: 13px; margin-top: 4px; color: oklch(.93 .015 262); }
@@ -73,7 +83,7 @@ header { flex: none; position: relative; padding: 12px 18px; }
 .body > :nth-child(2) { animation-delay: .05s; }
 .body > :nth-child(n+3) { animation-delay: .1s; }
 .body > :not(.group) { padding: 0 4px; }
-.group { background: var(--glass); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); border: 1px solid var(--line); border-top-color: rgb(255 255 255 / .28); border-radius: 10px; padding: 0 14px; list-style: none; }
+.group { background: var(--glass); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border: 1px solid var(--line); border-top-color: rgb(255 255 255 / .28); border-radius: 10px; padding: 0 14px; list-style: none; }
 .group > * { padding: 12px 0; border-top: 1px solid var(--line); }
 .group > :first-child { border-top: 0; }
 h2, h3 { font-size: 14px; font-weight: 700; }
@@ -134,9 +144,8 @@ footer .switch { padding: 0 4px; }
 /* Text starts readable, because a hidden window can pause an animation at its first frame */
 @keyframes rise { from { opacity: .5; transform: translateY(8px); } }
 @keyframes arrive { from { transform: scale(.7); } }
-@keyframes search { 25% { transform: translate(-22px, -16px) rotate(-3deg); } 50% { transform: translate(-34px, 6px); } 75% { transform: translate(-10px, 16px) rotate(3deg); } }
 @keyframes turn { to { transform: rotate(1turn); } }
-@keyframes draw { from { stroke-dashoffset: 1; } }
+@keyframes draw { from { stroke-dashoffset: 1; opacity: 0; } 5% { opacity: 1; } }
 @keyframes signal { 50% { opacity: .25; } }
 @keyframes spread { from { opacity: .4; transform: scale(.12); } to { opacity: 0; transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) {

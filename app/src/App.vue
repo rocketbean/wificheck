@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { onState, send } from './backend.js';
 import Icon from './Icon.vue';
+import NeonLogo from './NeonLogo.vue';
 import Settings from './Settings.vue';
 import Switch from './Switch.vue';
 import { language } from './i18n.js';
@@ -11,6 +12,7 @@ const { t } = useI18n();
 const state = ref({ checking: false, result: null, checkedAt: 0, problem: '', settings: { auto: false }, openAtLogin: false });
 const showSettings = ref(false);
 const settingsButton = ref(null);
+const opened = ref(0);
 const error = ref('');
 const copied = ref(false);
 const now = ref(Date.now());
@@ -94,9 +96,13 @@ async function closeSettings() {
   settingsButton.value.focus();
 }
 
+// The panel gets the focus each time it opens, and the logo draws itself again
+function countOpening() { opened.value++; }
+
 let clock;
 onMounted(async () => {
   onState((next) => { state.value = next; now.value = Date.now(); });
+  window.addEventListener('focus', countOpening);
   clock = setInterval(() => { now.value = Date.now(); }, 30000);
   await run('ready', {
     texts: {
@@ -111,12 +117,15 @@ onMounted(async () => {
   });
   state.value = await send('get_state');
 });
-onUnmounted(() => clearInterval(clock));
+onUnmounted(() => {
+  clearInterval(clock);
+  window.removeEventListener('focus', countOpening);
+});
 </script>
 
 <template>
   <main class="panel" :class="[view.color, { checking: state.checking, behind: showSettings }]" :inert="showSettings">
-    <div class="sky" aria-hidden="true"><Icon name="scan" :size="290" /></div>
+    <div class="sky" aria-hidden="true"><NeonLogo :key="`${opened} ${view.color}`" /></div>
     <header>
       <div class="bar">
         <span>WifiCheck</span>

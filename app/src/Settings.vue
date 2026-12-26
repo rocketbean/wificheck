@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import Icon from './Icon.vue';
+import NeonLogo from './NeonLogo.vue';
 import Switch from './Switch.vue';
 
 defineProps({ state: { type: Object, required: true }, error: { type: String, default: '' } });
@@ -14,7 +15,7 @@ onMounted(() => backButton.value.focus());
 
 <template>
   <main class="panel settings" @keydown.esc="emit('back')">
-    <div class="sky" aria-hidden="true"><Icon name="scan" :size="290" /></div>
+    <div class="sky" aria-hidden="true"><NeonLogo /></div>
     <header>
       <div class="bar">
         <button ref="backButton" class="icon-button" :aria-label="t('app.back')" :title="t('app.back')" @click="emit('back')"><Icon name="back" /></button>
