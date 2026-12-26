@@ -3,7 +3,7 @@ name: App
 on:
   push:
     branches: [main]
-    paths: &paths [app/**, src/**, locales/**, scripts/**, package.json, .github/workflows/app.yml]
+    paths: &paths [app/**, src/**, locales/**, scripts/**, tests/app-*, package.json, .github/workflows/app.yml]
   pull_request:
     paths: *paths
   workflow_call:   # the release workflow builds the app with this
@@ -58,6 +58,22 @@ jobs:
       - run: cargo test --locked
         working-directory: app/src-tauri
       - run: npm run build -- ${{ matrix.build }}
+      - name: Install and open the Windows app
+        if: runner.os == 'Windows'
+        working-directory: .
+        shell: powershell
+        run: .\tests\app-windows.ps1 app\src-tauri\target\release\bundle\nsis screens
+      - name: Install and open the Linux apps
+        if: runner.os == 'Linux'
+        working-directory: .
+        run: |
+          sudo apt-get install -y xvfb scrot dbus-x11
+          xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session bash tests/app-linux.sh app/src-tauri/target/release/bundle screens
+      - uses: actions/upload-artifact@v7
+        if: always() && runner.os != 'macOS'
+        with:
+          name: screens-${{ matrix.name }}
+          path: screens
       - uses: actions/upload-artifact@v7
         with:
           name: app-${{ matrix.name }}

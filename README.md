@@ -49,7 +49,8 @@ In the terminal the result is a green, yellow or red bar. Terminals that can't s
 
 > **Status: early version.** Tested on macOS, Linux and Windows, but on Windows only on GitHub's
 > test computers. They have no Wi-Fi, so Wi-Fi security detection there is untested. The app has only
-> been used on a Mac so far. GitHub builds the Windows and Linux apps, but nobody has tried them yet.
+> been used by hand on a Mac. On Windows and Linux, GitHub's test computers install it, open it and run a
+> check.
 
 ## What it does
 
@@ -91,8 +92,25 @@ you're on a work computer, ask your IT team.
 | Ubuntu, Debian | `WifiCheck-app-linux.deb` | `sudo apt install ./WifiCheck-app-linux.deb` |
 | Other Linux | `WifiCheck-app-linux.AppImage` | Make it executable, then double-click it |
 
-The first time you open it on a Mac, macOS blocks it. Go to **System Settings > Privacy & Security** and
-select **Open Anyway**.
+#### The first time you open it
+
+Your computer warns you because the app isn't signed. Only continue if the file came from this project's
+Releases page or from someone you trust.
+
+**Mac**
+
+1. Open WifiCheck from Applications. When macOS says it can't check the app, click **Done**.
+2. Open **System Settings > Privacy & Security** and scroll down to the message about WifiCheck.
+3. Click **Open Anyway**, then confirm with your password or Touch ID.
+
+**Windows**
+
+1. If you see "Windows protected your PC", click **More info**.
+2. Click **Run anyway**.
+
+You only do this once for each version. A work computer may not allow it at all, so ask your IT team.
+
+#### Using it
 
 Click the magnifying glass in your menu bar or taskbar to open the panel. Windows may keep it behind the
 **^** arrow. On Linux, choose **Open WifiCheck** from the icon's menu. Some Linux desktops, such as GNOME,

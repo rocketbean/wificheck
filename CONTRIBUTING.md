@@ -15,19 +15,24 @@ By taking part, you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Build
 
-You need [Node.js](https://nodejs.org) 20.15 or newer. There are no packages to install.
+Install these first. People who install the finished files don't need them.
 
-```bash
-npm run build
-```
+- [Node.js](https://nodejs.org) 20.19 or newer
+- [Rust](https://rustup.rs) and the [tools Tauri needs](https://tauri.app/start/prerequisites/) on your
+  system, for the app. The terminal version doesn't need them
 
-This makes the files for Windows, Mac and Linux, whichever system you build on. They're saved in a
-folder named after the version in `package.json`, such as `dist/0.1.0`:
+| Command | What it makes |
+|---|---|
+| `npm run build` | The terminal version for all three systems, and the app for the system you're on |
+| `npm run build:terminal` | Only the terminal version. It takes a second and needs no packages |
+
+The files are saved in a folder named after the version in `package.json`, such as `dist/0.1.0`:
 
 | File | Use |
 |---|---|
 | `wificheck-windows.zip`, `wificheck-mac-linux.zip` | Installers to share. The Mac file can lose its permission to run if it's downloaded without the zip |
 | `Install WifiCheck.cmd`, `Install WifiCheck.command` | The same installers, unzipped |
+| `WifiCheck-app-mac.dmg`, `WifiCheck-app-windows.exe`, `WifiCheck-app-linux.deb`, `WifiCheck-app-linux.AppImage` | The app. You get the ones for your system |
 | `wificheck.cmd` (Windows), `wificheck` (Mac and Linux) | For the terminal. Checks the network without installing, or installs with `--install` |
 
 To always use another folder instead of `dist`, change `outputDir` in `build.config.json`. To change
@@ -37,23 +42,19 @@ it once:
 npm run build -- --out ~/Desktop/wificheck
 ```
 
-### Build the app
+### The app
 
-The app needs a few more tools. People who install the finished app don't need them.
+An app can only be built on its own system: the `.dmg` on a Mac, the `.exe` on Windows, and the `.deb` and
+`.AppImage` on Linux. GitHub builds all of them for each pull request that changes the app, and installs
+and opens the Windows and Linux ones. You can download them from the **App** workflow run.
 
-1. Install Node.js 20.19 or newer and [Rust](https://rustup.rs), then the
-   [tools Tauri needs](https://tauri.app/start/prerequisites/) on your system.
-2. Build it:
+On a Mac, the `.dmg` works only on Macs with the same kind of processor as yours, unless you run this once:
 
 ```bash
-cd app
-npm install
-npm run build
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
 ```
 
-The result is in `app/src-tauri/target/release/bundle`. You can only build the app for the system you're
-on. GitHub builds all three for each pull request that changes the app, and you can download them from the
-**App** workflow run.
+To work on the app, run `npm install` in the `app` folder. Then:
 
 | Command, in `app` | What it does |
 |---|---|

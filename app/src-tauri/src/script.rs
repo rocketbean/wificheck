@@ -35,6 +35,11 @@ fn command(app: &AppHandle, args: &[&str], language: &str) -> Result<Command, St
     let mut command = {
         let mut command = Command::new("bash");
         command.arg(script).args(args);
+        // An AppImage brings its own libraries, and the system's curl and dig can fail with them
+        #[cfg(target_os = "linux")]
+        if std::env::var_os("APPIMAGE").is_some() || std::env::var_os("APPDIR").is_some() {
+            command.env_remove("LD_LIBRARY_PATH").env_remove("LD_PRELOAD");
+        }
         command
     };
 

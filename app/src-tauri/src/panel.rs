@@ -5,10 +5,12 @@ use tauri::{
     image::Image,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Manager, PhysicalPosition, PhysicalSize, Rect,
+    AppHandle, LogicalSize, Manager, PhysicalPosition, Rect,
 };
 
 const GAP: i32 = 6;
+/// The same as in tauri.conf.json. Linux gives a hidden window's size as 1 by 1, so it can't be asked
+const SIZE: LogicalSize<f64> = LogicalSize { width: 348.0, height: 560.0 };
 
 pub enum Icon {
     Idle,
@@ -128,10 +130,8 @@ pub fn hide(app: &AppHandle) {
 pub fn show(app: &AppHandle, tray: Option<Rect>) {
     let Some(window) = app.get_webview_window("main") else { return };
     let tray = tray.or_else(|| app.tray_by_id("main").and_then(|tray| tray.rect().ok().flatten()));
-    if let Ok(size) = window.outer_size() {
-        if let Some(position) = place(app, tray, size) {
-            let _ = window.set_position(position);
-        }
+    if let Some(position) = place(app, tray) {
+        let _ = window.set_position(position);
     }
     let _ = window.show();
     #[cfg(target_os = "macos")]
@@ -152,7 +152,7 @@ fn bring_forward(app: &AppHandle, window: &tauri::WebviewWindow) {
 }
 
 /// Below the icon when it's at the top of the screen, above it when it's at the bottom.
-fn place(app: &AppHandle, tray: Option<Rect>, panel: PhysicalSize<u32>) -> Option<PhysicalPosition<i32>> {
+fn place(app: &AppHandle, tray: Option<Rect>) -> Option<PhysicalPosition<i32>> {
     let window = app.get_webview_window("main")?;
     let icon = tray.map(|rect| {
         let scale = window.scale_factor().unwrap_or(1.0);
@@ -161,15 +161,16 @@ fn place(app: &AppHandle, tray: Option<Rect>, panel: PhysicalSize<u32>) -> Optio
     let monitor = icon
         .and_then(|(position, _)| app.monitor_from_point(position.x.into(), position.y.into()).ok().flatten())
         .or_else(|| app.primary_monitor().ok().flatten())?;
+    let panel = SIZE.to_physical::<i32>(monitor.scale_factor());
     let area = monitor.work_area();
     let (left, top) = (area.position.x + GAP, area.position.y + GAP);
-    let right = area.position.x + area.size.width as i32 - panel.width as i32 - GAP;
-    let bottom = area.position.y + area.size.height as i32 - panel.height as i32 - GAP;
+    let right = area.position.x + area.size.width as i32 - panel.width - GAP;
+    let bottom = area.position.y + area.size.height as i32 - panel.height - GAP;
 
     let Some((position, size)) = icon else {
         return Some(PhysicalPosition::new(right, top));
     };
-    let x = position.x + size.width / 2 - panel.width as i32 / 2;
+    let x = position.x + size.width / 2 - panel.width / 2;
     let icon_is_low = position.y > area.position.y + area.size.height as i32 / 2;
     let y = if icon_is_low { bottom } else { top };
     Some(PhysicalPosition::new(x.clamp(left, right.max(left)), y))

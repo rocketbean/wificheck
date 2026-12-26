@@ -48,7 +48,7 @@ jobs:
 
       - name: Build
         run: |
-          npm run build -- --out "$RUNNER_TEMP/release"
+          npm run build:terminal -- --out "$RUNNER_TEMP/release"
 
       - uses: actions/download-artifact@v8
         with:
@@ -82,7 +82,14 @@ jobs:
           | `wificheck-mac-linux.zip` | Mac: unzip, then double-click the installer. Linux: unzip, then run `bash "Install WifiCheck.command"` |
           | `wificheck.cmd`, `wificheck` | Terminal versions for Windows, and for Mac and Linux |
 
-          The files aren't signed, so your system may warn you about them. `SHA256SUMS.txt` lets you check that a download is complete and unchanged.
+          **Not sure which one? Take the app for your system.**
+
+          The first time you open it:
+
+          - **Mac:** when macOS says it can't check the app, click **Done**. Then open **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
+          - **Windows:** if you see "Windows protected your PC", click **More info**, then **Run anyway**.
+
+          These warnings appear because the files aren't signed. `SHA256SUMS.txt` lets you check that a download is complete and unchanged.
           NOTES
           cd "$RUNNER_TEMP/release/$VERSION"
           # Only a draft can still exist here, since a published version stopped the run earlier

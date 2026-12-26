@@ -28,7 +28,7 @@ function Get-Uninstaller {
 
 $version = (Get-Content -Raw (Join-Path $PSScriptRoot '..\package.json') | ConvertFrom-Json).version
 Push-Location (Join-Path $PSScriptRoot '..')
-npm run build | Out-Null
+npm run build:terminal | Out-Null
 $terminal = (Resolve-Path "dist\$version\wificheck.cmd").Path
 Pop-Location
 cmd /c "`"$terminal`" --install < nul" | Out-Null

@@ -1,18 +1,22 @@
 // Joins the files in src/ into one script that runs on Windows, Mac and Linux.
+// With --app it also builds the app, for the system it runs on.
 //   npm run build                      saves to <outputDir in build.config.json>/<version>
 //   npm run build -- --out ~/Desktop   saves to ~/Desktop/<version> this time
+//   npm run build:terminal             leaves out the app, which needs Rust
 import { chmodSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { crc32 } from 'node:zlib';
+import { buildApp } from './build-app.mjs';
 import { checkKeys, insertBash, insertPowershell, loadMessages } from './messages.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
+const { values } = parseArgs({ options: { out: { type: 'string' }, app: { type: 'boolean' } } });
+
 function outputDir() {
-  const { values } = parseArgs({ options: { out: { type: 'string' } } });
   // npm runs this from the project folder, and INIT_CWD is where the command was typed
   if (values.out !== undefined) return toPath(values.out, process.env.INIT_CWD ?? process.cwd(), '--out');
 
@@ -110,6 +114,11 @@ try {
     writeFileSync(join(out, name), content);
     if (!name.endsWith('.zip')) chmodSync(join(out, name), 0o755);
     console.log(`  ${name}`);
+  }
+  if (values.app) {
+    console.log('\nBuilding the app. The first time takes several minutes...');
+    for (const name of buildApp(join(ROOT, 'app'), out)) console.log(`  ${name}`);
+    console.log('An app can only be built on its own system. GitHub builds the ones for Windows, Mac and Linux.');
   }
 } catch (error) {
   console.error(`Build failed: ${error.message}`);
