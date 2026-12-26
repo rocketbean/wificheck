@@ -83,7 +83,8 @@ $altered = $source.Replace('$KnownBad = @(', "`$KnownBad = @('192.0.2.53', ")
 Assert 'test copy was altered' ($altered -ne $source)
 [IO.File]::WriteAllText($copy, $altered)
 $run = Invoke-Tool $copy '192.0.2.53'
-Assert "known malicious DNS server (exit code $($run.Code), expected 2)" ($run.Code -eq 2 -and $run.Text -match 'DO NOT USE THIS WI-FI') $run.Text
+Assert "known malicious DNS server (exit code $($run.Code), expected 2)" ($run.Code -eq 2 -and $run.Text -match 'DO NOT USE THIS WI-FI' -and
+    $run.Text -match 'What this could mean' -and $run.Text.Contains('arin.net/rdap/?query=')) $run.Text
 Remove-Item -LiteralPath $copy
 
 $run = Invoke-Tool 'wificheck' '--forget'

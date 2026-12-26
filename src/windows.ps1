@@ -184,7 +184,7 @@ $Sites = @('aadcdn.msftauth.net', 'login.microsoftonline.com', 'accounts.google.
 $HttpSites = @('github.com', 'www.paypal.com', 'www.facebook.com', 'login.microsoftonline.com')
 $Tries = 3   # some bad servers only lie part of the time
 
-$Report = @{ Level = 0; Finished = $true; Checks = @(); Facts = @(); Notes = @(); Tip = ''; Issuers = @{} }
+$Report = @{ Level = 0; Finished = $true; Checks = @(); Facts = @(); Notes = @(); Tip = ''; Issuers = @{}; Meanings = @(); Suspects = @() }
 
 # The older Windows console has no check mark in its font, so only Windows Terminal gets one
 $Symbols = $env:WT_SESSION -and -not [Console]::IsOutputRedirected
@@ -212,6 +212,16 @@ function Add-Advice([string]$Key, [hashtable]$Values = @{}) {
 function Add-Danger([string]$Label, [string]$Finding) {
     $Report.Level = 2
     Add-Check 'danger' $Label $Finding
+}
+
+function Add-Meaning([string]$Key) {
+    $text = t $Key
+    if ($Report.Meanings -notcontains $text) { $Report.Meanings += $text }
+}
+# Private addresses belong to this network, so a registry can't say who owns them
+function Add-Suspect([string]$Ip) {
+    if ($Ip -notmatch '^\d+\.\d+\.\d+\.\d+$' -or (Test-PrivateAddress $Ip)) { return }
+    if ($Report.Suspects -notcontains $Ip) { $Report.Suspects += $Ip }
 }
 
 function Test-PrivateAddress([string]$Ip) {
@@ -393,11 +403,13 @@ function Test-RouterIdentity($Routers, $Before, $After) {
             $problem = $true
             Add-Caution 'label.router' 'finding.routerShared'
             Add-Advice 'advice.router'
+            Add-Meaning 'meaning.router'
             Add-Fact 'label.router' (t 'fact.sameAddress' @{ router = $router; hardware = $mac; others = $twins -join ' ' })
         } elseif ($Before[$router] -and $Before[$router] -ne $mac) {
             $problem = $true
             Add-Caution 'label.router' 'finding.routerChanged'
             Add-Advice 'advice.router'
+            Add-Meaning 'meaning.router'
             Add-Fact 'label.router' (t 'fact.changedAddress' @{ router = $router; before = $Before[$router]; after = $mac })
         }
     }
@@ -546,7 +558,13 @@ function Invoke-Check {
     $before = Get-Neighbours   # compared again at the end
 
     # ---- Known-bad DNS servers ----
-    foreach ($s in $dns) { if ($KnownBad -contains $s) { Add-Danger 'label.dnsServer' 'finding.dnsMalicious'; Add-Fact 'label.maliciousDns' $s } }
+    foreach ($s in $dns) {
+        if ($KnownBad -notcontains $s) { continue }
+        Add-Danger 'label.dnsServer' 'finding.dnsMalicious'
+        Add-Fact 'label.maliciousDns' $s
+        Add-Meaning 'meaning.dnsMalicious'
+        Add-Suspect $s
+    }
     Add-Fact 'label.dnsServers' ($dns -join ' ')
 
     # ---- Where does this network send well-known sites? ----
@@ -586,6 +604,8 @@ function Invoke-Check {
             $fake++
             Add-Danger 'label.websites' 'finding.sitesFake'
             Add-Fact 'label.fakeServer' (t 'fact.knownBad' @{ site = $site; address = $ip })
+            Add-Meaning 'meaning.sitesWrong'
+            Add-Suspect $ip
         } elseif (Test-PrivateAddress $ip) {
             $blocked += $site
         } else {
@@ -595,6 +615,8 @@ function Invoke-Check {
                 $fake++
                 Add-Danger 'label.websites' 'finding.sitesBadCertificate'
                 Add-Fact 'label.badCertificate' "$site -> $ip"
+                Add-Meaning 'meaning.sitesWrong'
+                Add-Suspect $ip
             }
         }
     }
@@ -617,6 +639,7 @@ function Invoke-Check {
         if ($names.Count -eq 1) {
             Add-Caution 'label.secureTraffic' 'finding.trafficInspected' @{ name = $names[0] }
             Add-Advice 'advice.trafficInspected'
+            Add-Meaning 'meaning.trafficInspected'
         } else { Add-Check 'ok' 'label.secureTraffic' 'finding.trafficClean' }
     }
 
@@ -635,7 +658,10 @@ function Invoke-Check {
             Add-Caution 'label.securePages' 'finding.pagesOneInsecure'
             Add-Advice 'advice.pagesOneInsecure'
         } elseif ($secure -gt 0) { Add-Check 'ok' 'label.securePages' 'finding.pagesSecure' @{ count = $secure } }
-        if ($down.Count) { Add-Fact 'label.insecurePages' ($down -join ' ') }
+        if ($down.Count) {
+            Add-Fact 'label.insecurePages' ($down -join ' ')
+            Add-Meaning 'meaning.pagesInsecure'
+        }
     }
 
     # ---- This computer's own firewall (a tip, since it isn't about the network) ----
@@ -684,6 +710,8 @@ function Invoke-Check {
                     Add-Fact 'label.previousDns' ($known -join ' ')
                     Add-Caution 'label.dnsSettings' 'finding.dnsChanged'
                     Add-Advice 'advice.dnsChanged' @{ command = 'wificheck --forget' }
+                    Add-Meaning 'meaning.dnsChanged'
+                    foreach ($s in $added) { Add-Suspect $s }
                 } else { Add-Check 'ok' 'label.dnsSettings' 'finding.dnsSame' }
             } elseif ($Report.Level -lt 2 -and $Report.Finished) {
                 [void][IO.Directory]::CreateDirectory($StateDir)
@@ -744,6 +772,12 @@ if ($Report.Level -eq 2) {
     Say 'result.okAdvice'
 }
 
+if ($Report.Meanings.Count) {
+    if ($Report.Level -eq 2) { Add-Meaning 'meaning.notStolen' }
+    Write-Host ''
+    Write-Host (t 'meaning.title') -ForegroundColor White
+    foreach ($text in $Report.Meanings) { Write-Wrapped '  - ' $text }
+}
 if ($Report.Checks.Count) {
     Write-Host ''
     Write-Host (t 'result.checks') -ForegroundColor White
@@ -760,6 +794,12 @@ if ($Report.Facts.Count) {
     Write-Host ''
     Write-Host (t 'result.details') -ForegroundColor White
     foreach ($fact in $Report.Facts) { Write-Host ('  {0,-17} {1}' -f $fact.Label, $fact.Text) }
+}
+if ($Report.Suspects.Count) {   # only links, so wificheck itself never contacts the registry
+    Write-Host ''
+    Write-Host (t 'lookup.title') -ForegroundColor White
+    foreach ($ip in $Report.Suspects) { Write-Host "  https://search.arin.net/rdap/?query=$ip" }
+    Write-Wrapped '  ' (t 'lookup.help')
 }
 Write-Host ''
 Write-Host (t 'result.limit') -ForegroundColor DarkGray
