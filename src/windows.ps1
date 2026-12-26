@@ -1,6 +1,30 @@
 # Everything below is PowerShell. It works with the version built in to Windows.
 $ErrorActionPreference = 'Stop'
 
+# ---- Messages ----
+# @MESSAGES@ The build puts the text from locales/*.json here
+
+# WIFICHECK_LANG wins over the Windows language. A message without a translation stays in English
+$Messages = $AllMessages['en'].Clone()
+$language = if ($env:WIFICHECK_LANG) { $env:WIFICHECK_LANG -replace '[.@].*' -replace '_', '-' } else { $PSUICulture }
+foreach ($name in $language.Split('-')[0], $language) {   # pt, then pt-BR
+    if ($AllMessages.ContainsKey($name)) { foreach ($key in $AllMessages[$name].Keys) { $Messages[$key] = $AllMessages[$name][$key] } }
+}
+function t([string]$Key, [hashtable]$Values = @{}) {
+    $text = $Messages[$Key]
+    foreach ($name in $Values.Keys) { $text = $text.Replace("{$name}", [string]$Values[$name]) }
+    return $text
+}
+function Say([string]$Key, [hashtable]$Values = @{}) { Write-Host (t $Key $Values) }
+function Write-Wrapped([string]$Lead, [string]$Text) {
+    $line = $Lead
+    foreach ($word in $Text.Split(' ')) {
+        if ($line.Trim() -and $line.Length + $word.Length -gt 72) { Write-Host $line.TrimEnd(); $line = ' ' * $Lead.Length }
+        $line += "$word "
+    }
+    Write-Host $line.TrimEnd()
+}
+
 # ---- Install / uninstall (for this user only, no admin rights needed) ----
 $Marker = 'Check WiFi - is this network safe to use?'
 
@@ -35,24 +59,23 @@ function Get-ShortcutPaths {
 
 # ---- Built-in Windows parts the check needs. Returns what is missing or blocked ----
 function Get-MissingParts {
-    if ($PSVersionTable.PSVersion.Major -lt 5) { "PowerShell 5 or newer (this is $($PSVersionTable.PSVersion))" }
+    if ($PSVersionTable.PSVersion.Major -lt 5) { t 'missing.powershell' @{ version = $PSVersionTable.PSVersion } }
     foreach ($name in 'Get-Random', 'Get-ItemProperty', 'Select-Object', 'Select-String', 'Sort-Object', 'Where-Object') {
-        if (-not (Get-Command $name -ErrorAction SilentlyContinue)) { "PowerShell command $name" }
+        if (-not (Get-Command $name -ErrorAction SilentlyContinue)) { t 'missing.powershellCommand' @{ name = $name } }
     }
     try {
         $socket = New-Object Net.Sockets.Socket([Net.Sockets.AddressFamily]::InterNetwork,
             [Net.Sockets.SocketType]::Dgram, [Net.Sockets.ProtocolType]::Udp)
         $socket.Close()
-    } catch { 'Network access from PowerShell' }
-    try { [void][Security.Authentication.SslProtocols]::Tls12 } catch { 'TLS 1.2 support' }
+    } catch { t 'missing.network' }
+    try { [void][Security.Authentication.SslProtocols]::Tls12 } catch { t 'missing.tls' }
 }
 function Show-MissingParts($Parts) {
     Write-Host ''
-    Write-Host 'Something that normally comes with Windows is missing or blocked.'
-    Write-Host "WiFi Check can't work until that's fixed."
+    Write-Wrapped '' (t 'missing.windows')
     Write-Host ''
-    Write-Host 'Please send this message to IT:'
-    Write-Host '  WiFi Check needs these on my computer:'
+    Say 'missing.tellIt'
+    Write-Host "  $(t 'missing.needs')"
     foreach ($part in $Parts) { Write-Host "    - $part" }
 }
 
@@ -69,24 +92,33 @@ function Clear-Networks {
 
 if ($FirstArg -eq '--forget') {
     Clear-Networks
-    Write-Host 'Done. WiFi Check has forgotten the networks it remembered.'
+    Say 'start.forgotten'
     exit 0
 }
 if ($FirstArg -eq '--version') { Write-Host 'wificheck @VERSION@'; exit 0 }
+if ($FirstArg -eq '--about') {
+    Write-Host 'wificheck @VERSION@'
+    Say 'about.tagline'
+    Write-Host ''
+    foreach ($line in @((t 'about.author'), 'Nikko Mesina'), @('GitHub', 'https://github.com/rocketbean'),
+        @((t 'about.source'), 'https://github.com/rocketbean/wificheck')) {
+        Write-Host ('  {0,-17} {1}' -f $line)
+    }
+    exit 0
+}
 if ($FirstArg.StartsWith('-') -and $FirstArg -notin '--install', '--uninstall', '--home') {
-    Write-Host 'wificheck              check the network you are on'
-    Write-Host 'wificheck --home       look closer at a network you own (router and devices)'
-    Write-Host 'wificheck --forget     forget the networks it remembers'
-    Write-Host 'wificheck --install    install it for this user'
-    Write-Host 'wificheck --uninstall  remove WiFi Check'
-    Write-Host 'wificheck --version    show the version'
+    foreach ($line in @('wificheck', 'help.check'), @('wificheck --home', 'help.home'), @('wificheck --forget', 'help.forget'),
+        @('wificheck --install', 'help.install'), @('wificheck --uninstall', 'help.uninstall'), @('wificheck --version', 'help.version'),
+        @('wificheck --about', 'help.about')) {
+        Write-Host ('{0,-22} {1}' -f $line[0], (t $line[1]))
+    }
     exit 0
 }
 
 if ($FirstArg -eq '--uninstall') {
     $problems = @()
     try { Clear-Networks } catch { $problems += $StateFile }
-    try { Update-UserPath $InstallDir $false } catch { $problems += 'the wificheck command (PATH)' }
+    try { Update-UserPath $InstallDir $false } catch { $problems += (t 'install.pathEntry') }
     foreach ($link in Get-ShortcutPaths) {
         try { if (Test-Path -LiteralPath $link) { Remove-Item -LiteralPath $link } } catch { $problems += $link }
     }
@@ -95,30 +127,30 @@ if ($FirstArg -eq '--uninstall') {
         if ((Test-Path -LiteralPath $InstallDir) -and -not (Get-ChildItem -LiteralPath $InstallDir -Force)) { Remove-Item -LiteralPath $InstallDir }
     } catch { $problems += $Target }
     Write-Host ''
-    if ($problems.Count) { Write-Host ('Could not remove: ' + ($problems -join ', ')); exit 1 }
-    Write-Host 'WiFi Check was removed.'
+    if ($problems.Count) { Say 'install.removeFailed' @{ items = $problems -join ', ' }; exit 1 }
+    Say 'install.removed'
     exit 0
 }
 
 if ($FirstArg -eq '--install' -or [IO.Path]::GetFileName($env:WIFICHECK_FILE) -like 'Install*') {
     Write-Host ''
-    Write-Host 'Installing WiFi Check...'
+    Say 'install.start'
     # Check first, so nothing is installed if it couldn't work
     $missing = @(Get-MissingParts)
     if ($missing.Count) {
         Show-MissingParts $missing
         Write-Host ''
-        Write-Host 'WiFi Check was not installed.'
+        Say 'install.notInstalled'
         exit 1
     }
     try {
         if ((Test-Path -LiteralPath $Target) -and -not [IO.File]::ReadAllText($Target).Contains($Marker)) {
-            throw "A different file already exists at $Target"
+            throw (t 'install.otherFile' @{ path = $Target })
         }
         [void][IO.Directory]::CreateDirectory($InstallDir)
         [IO.File]::WriteAllText($Target, [IO.File]::ReadAllText($env:WIFICHECK_FILE))
     } catch {
-        Write-Host ('Not installed: ' + $_.Exception.Message)
+        Say 'install.failed' @{ reason = $_.Exception.Message }
         exit 1
     }
     $icon = $true
@@ -134,14 +166,14 @@ if ($FirstArg -eq '--install' -or [IO.Path]::GetFileName($env:WIFICHECK_FILE) -l
     $command = $true
     try { Update-UserPath $InstallDir $true } catch { $command = $false }
     Write-Host ''
-    Write-Host 'Installed. To check a Wi-Fi:'
-    if ($icon) { Write-Host '  - double-click "WiFi Check" on your desktop' }
-    if ($command) { Write-Host '  - or open a NEW terminal window and type: wificheck' }
-    if (-not $icon) { Write-Host 'The desktop icon could not be created.' }
-    if (-not $command) { Write-Host 'The wificheck command could not be set up.' }
-    if (-not $icon -and -not $command) { Write-Host "Open this file instead: $Target" }
+    Say 'install.done'
+    if ($icon) { Write-Host "  - $(t 'install.desktop')" }
+    if ($command) { Write-Host "  - $(t 'install.newTerminal' @{ command = 'wificheck' })" }
+    if (-not $icon) { Say 'install.noIcon' }
+    if (-not $command) { Say 'install.noCommand' }
+    if (-not $icon -and -not $command) { Say 'install.openFile' @{ path = $Target } }
     Write-Host ''
-    Write-Host 'To remove it later, type: wificheck --uninstall'
+    Say 'install.howToRemove' @{ command = 'wificheck --uninstall' }
     if ($icon -and $command) { exit 0 } else { exit 1 }
 }
 
@@ -160,20 +192,26 @@ if ($Symbols) { $Marks = @{ ok = [string][char]0x2713; caution = '!'; danger = [
 else { $Marks = @{ ok = '[OK]'; caution = '[!] '; danger = '[X] '; info = '[-] ' } }
 $Colors = @{ ok = 'Green'; caution = 'Yellow'; danger = 'Red'; info = 'DarkGray' }
 
-function Add-Check([string]$Status, [string]$Label, [string]$Text) {
+# Labels, findings and advice are message keys. $Values fills their placeholders
+function Add-Check([string]$Status, [string]$Label, [string]$Finding, [hashtable]$Values = @{}) {
+    $labelText = t $Label
+    $text = t $Finding $Values
     # Several servers or sites can fail the same check. One row is enough, and the facts list each one
-    if (@($Report.Checks | Where-Object { $_.Label -eq $Label -and $_.Text -eq $Text }).Count) { return }
-    $Report.Checks += @{ Status = $Status; Label = $Label; Text = $Text }
+    if (@($Report.Checks | Where-Object { $_.Label -eq $labelText -and $_.Text -eq $text }).Count) { return }
+    $Report.Checks += @{ Status = $Status; Label = $labelText; Text = $text }
 }
-function Add-Fact([string]$Label, [string]$Text) { $Report.Facts += @{ Label = $Label; Text = $Text } }
-function Add-Caution([string]$Label, [string]$Text, [string]$Note) {
+function Add-Fact([string]$Label, [string]$Text) { $Report.Facts += @{ Label = (t $Label); Text = $Text } }
+function Add-Caution([string]$Label, [string]$Finding, [hashtable]$Values = @{}) {
     if ($Report.Level -lt 1) { $Report.Level = 1 }
-    Add-Check 'caution' $Label $Text
-    if ($Report.Notes -notcontains $Note) { $Report.Notes += $Note }
+    Add-Check 'caution' $Label $Finding $Values
 }
-function Add-Danger([string]$Label, [string]$Text) {
+function Add-Advice([string]$Key, [hashtable]$Values = @{}) {
+    $note = t $Key $Values
+    if ($Report.Notes -notcontains $note) { $Report.Notes += $note }
+}
+function Add-Danger([string]$Label, [string]$Finding) {
     $Report.Level = 2
-    Add-Check 'danger' $Label $Text
+    Add-Check 'danger' $Label $Finding
 }
 
 function Test-PrivateAddress([string]$Ip) {
@@ -344,7 +382,6 @@ function Get-Neighbours {
 
 # Is another device posing as the router? (ARP spoofing)
 function Test-RouterIdentity($Routers, $Before, $After) {
-    $note = 'Another device may be posing as the router and reading traffic. Use a phone hotspot for work or banking, and tell IT.'
     $checked = 0
     $problem = $false
     foreach ($router in $Routers) {
@@ -354,16 +391,18 @@ function Test-RouterIdentity($Routers, $Before, $After) {
         $twins = @($After.Keys | Where-Object { $_ -ne $router -and $After[$_] -eq $mac } | Sort-Object)
         if ($twins.Count) {
             $problem = $true
-            Add-Caution 'Router' 'shares its address with another device (some do)' $note
-            Add-Fact 'Router' "$router ($mac), same address as $($twins -join ' ')"
+            Add-Caution 'label.router' 'finding.routerShared'
+            Add-Advice 'advice.router'
+            Add-Fact 'label.router' (t 'fact.sameAddress' @{ router = $router; hardware = $mac; others = $twins -join ' ' })
         } elseif ($Before[$router] -and $Before[$router] -ne $mac) {
             $problem = $true
-            Add-Caution 'Router' 'changed its address during the check' $note
-            Add-Fact 'Router' "$router changed from $($Before[$router]) to $mac"
+            Add-Caution 'label.router' 'finding.routerChanged'
+            Add-Advice 'advice.router'
+            Add-Fact 'label.router' (t 'fact.changedAddress' @{ router = $router; before = $Before[$router]; after = $mac })
         }
     }
-    if ($checked -eq 0) { Add-Check 'info' 'Router' "not checked, its address isn't visible" }
-    elseif (-not $problem) { Add-Check 'ok' 'Router' 'no sign of a fake one' }
+    if ($checked -eq 0) { Add-Check 'info' 'label.router' 'finding.routerUnknown' }
+    elseif (-not $problem) { Add-Check 'ok' 'label.router' 'finding.routerOk' }
 }
 
 # ---- wificheck --home : a closer look at a network you own ----
@@ -378,44 +417,42 @@ function Test-Port([string]$Ip, [int]$Port) {   # connects only, and sends nothi
 }
 function Invoke-HomeScan {
     Write-Host ''
-    Write-Host 'Home network scan'
+    Say 'home.title'
     Write-Host ''
     $router = @(Get-RouterAddresses | Where-Object { Test-PrivateAddress $_ }) | Select-Object -First 1
     if (-not $router) {
-        Write-Host 'No home router was found. Connect to your own Wi-Fi, turn off any VPN,'
-        Write-Host 'then try again.'
+        Write-Wrapped '' (t 'home.noRouter')
         return 3
     }
-    Write-Host "This looks for risky features on the router ($router) and lists the devices"
-    Write-Host 'on the network. Only do this on a network you own or look after. At an office,'
-    Write-Host 'hotel or cafe it can break the rules or set off alarms.'
+    Write-Wrapped '' (t 'home.warning' @{ router = $router })
     Write-Host ''
-    $answer = Read-Host 'Is this your own network? Type yes to continue'
-    if ("$answer".Trim() -ne 'yes') {
+    $yes = t 'home.yes'
+    $answer = Read-Host (t 'home.confirm' @{ yes = $yes })
+    if ("$answer".Trim() -notin $yes, 'yes') {
         Write-Host ''
-        Write-Host 'Stopped. Nothing was scanned.'
+        Say 'home.stopped'
         return 3
     }
 
     Write-Host ''
-    Write-Host 'Checking the router...'
+    Say 'home.checkingRouter'
     $risky = 0
     foreach ($feature in @(
-        @(21, 'FTP file sharing', 'Turn it off unless you use it. It sends passwords unprotected.'),
-        @(22, 'SSH remote control', 'Turn it off unless you set it up yourself.'),
-        @(23, 'Telnet remote control', 'Turn it off. It sends passwords unprotected and is often attacked.'),
-        @(2323, 'Telnet remote control', 'Turn it off. It sends passwords unprotected and is often attacked.'),
-        @(7547, 'Provider remote management (TR-069)', "Some providers need this. Ask yours whether it's protected."))) {
+        @(21, 'home.ftp', 'home.ftpAdvice'),
+        @(22, 'home.ssh', 'home.sshAdvice'),
+        @(23, 'home.telnet', 'home.telnetAdvice'),
+        @(2323, 'home.telnet', 'home.telnetAdvice'),
+        @(7547, 'home.tr069', 'home.tr069Advice'))) {
         if (Test-Port $router $feature[0]) {
             $risky++
-            Write-Row 'caution' "Port $($feature[0])" "$($feature[1]) is on"
-            Write-Wrapped '    ' $feature[2]
+            Write-Row 'caution' (t 'home.port' @{ number = $feature[0] }) (t 'home.isOn' @{ feature = (t $feature[1]) })
+            Write-Wrapped '    ' (t $feature[2])
         }
     }
-    if ($risky -eq 0) { Write-Row 'ok' 'Router' 'none of the risky features it looks for are on' }
+    if ($risky -eq 0) { Write-Row 'ok' (t 'label.router') (t 'home.nothingRisky') }
 
     Write-Host ''
-    Write-Host 'Looking for devices, about 5 seconds...'
+    Say 'home.searching'
     $base = $router.Substring(0, $router.LastIndexOf('.'))
     $udp = New-Object Net.Sockets.UdpClient
     foreach ($i in 1..254) { try { [void]$udp.Send([byte[]]@(10), 1, "$base.$i", 9) } catch { } }
@@ -426,17 +463,17 @@ function Invoke-HomeScan {
     foreach ($ip in $devices) {
         $label = ''
         # The second hex digit shows a made-up "private" address, as phones use
-        if ($macs[$ip] -match '^.[26ae]') { $label = 'private address, often a phone or laptop' }
-        if ($ip -eq $router) { $label = 'your router' }
+        if ($macs[$ip] -match '^.[26ae]') { $label = t 'home.privateAddress' }
+        if ($ip -eq $router) { $label = t 'home.yourRouter' }
         Write-Host ('  {0,-16} {1,-18} {2}' -f $ip, $macs[$ip], $label)
     }
     Write-Host ''
-    Write-Host "Devices found: $($devices.Count). This computer isn't listed. Sleeping devices may be missing."
+    Say 'home.foundWindows' @{ count = $devices.Count }
     Write-Host ''
-    Write-Host 'What to do:'
-    if ($risky -gt 0) { Write-Host "  - Turn off the features listed above in the router's settings, or ask your provider." }
-    Write-Host '  - Compare the list with your phones, computers, TVs and cameras.'
-    Write-Host "  - If something isn't yours, change the Wi-Fi password and reconnect your devices."
+    Write-Host "$(t 'result.whatToDo'):"
+    if ($risky -gt 0) { Write-Wrapped '  - ' (t 'home.turnOff') }
+    Write-Wrapped '  - ' (t 'home.compare')
+    Write-Wrapped '  - ' (t 'home.notYours')
     if ($risky -gt 0) { return 1 }
     return 0
 }
@@ -454,14 +491,7 @@ function Write-Row([string]$Status, [string]$Label, [string]$Text) {
     $row = ' {0,-17} {1}' -f $Label, $Text
     if ($Status -in 'caution', 'danger') { Write-Host $row -ForegroundColor $Colors[$Status] } else { Write-Host $row }
 }
-function Write-Wrapped([string]$Lead, [string]$Text) {
-    $line = $Lead
-    foreach ($word in $Text.Split(' ')) {
-        if ($line.Length + $word.Length -gt 72) { Write-Host $line.TrimEnd(); $line = ' ' * $Lead.Length }
-        $line += "$word "
-    }
-    Write-Host $line.TrimEnd()
-}
+function Write-Step([int]$Number, [string]$Key) { Write-Wrapped "  $Number. " (t $Key) }
 
 function Invoke-Check {
     # ---- This computer's network settings ----
@@ -480,22 +510,25 @@ function Invoke-Check {
         $match = netsh.exe wlan show interfaces 2>$null | Select-String '^\s*Authentication\s*:\s*(.+)$' | Select-Object -First 1
         if ($match) { $security = $match.Matches[0].Groups[1].Value.Trim() }
     } catch { }
-    if (-not $security) { Add-Check 'info' 'Wi-Fi' 'security type not visible' }
+    if (-not $security) { Add-Check 'info' 'label.wifi' 'finding.wifiUnknown' }
     elseif ($security -match 'WEP') {
-        Add-Caution 'Wi-Fi' "old, broken security ($security)" 'This Wi-Fi has weak protection. Use a phone hotspot for work or banking.'
+        Add-Caution 'label.wifi' 'finding.wifiWeak' @{ type = $security }
+        Add-Advice 'advice.wifiWeak'
     } elseif ($security -match '^(Open|None)$') {
-        Add-Caution 'Wi-Fi' 'open, with no password' 'This is an open Wi-Fi, so people nearby may be able to listen in. Use a phone hotspot or the company VPN for work or banking.'
-    } else { Add-Check 'ok' 'Wi-Fi' "encrypted ($security)" }
+        Add-Caution 'label.wifi' 'finding.wifiOpen'
+        Add-Advice 'advice.wifiOpen'
+    } else { Add-Check 'ok' 'label.wifi' 'finding.wifiEncrypted' @{ type = $security } }
     # Nobody can detect silent listening, so say how exposed this Wi-Fi is to it
-    if ($security -match 'Enterprise|802\.1X') { Add-Check 'info' 'Listening risk' 'low, each person has their own key' }
-    elseif ($security -match 'WPA2|WPA-|^WPA$') { Add-Check 'info' 'Listening risk' 'medium, people with the password may capture traffic' }
-    elseif ($security -match 'WPA3|OWE') { Add-Check 'info' 'Listening risk' 'low' }
-    elseif ($security -match 'WEP|^(Open|None)$') { Add-Check 'info' 'Listening risk' 'high, anyone nearby may capture traffic' }
+    if ($security -match 'Enterprise|802\.1X') { Add-Check 'info' 'label.listening' 'finding.listeningOwnKeys' }
+    elseif ($security -match 'WPA2|WPA-|^WPA$') { Add-Check 'info' 'label.listening' 'finding.listeningMedium' }
+    elseif ($security -match 'WPA3|OWE') { Add-Check 'info' 'label.listening' 'finding.listeningLow' }
+    elseif ($security -match 'WEP|^(Open|None)$') { Add-Check 'info' 'label.listening' 'finding.listeningHigh' }
 
     try {
         $inet = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
         if ($inet.ProxyEnable -eq 1 -or $inet.AutoConfigURL) {
-            Add-Caution 'Proxy' 'web traffic goes through one' "Your computer uses a proxy. That's fine if your company or VPN set it up. If you're not sure, ask IT."
+            Add-Caution 'label.proxy' 'finding.proxyOn'
+            Add-Advice 'advice.proxy'
         }
     } catch { }
 
@@ -513,8 +546,8 @@ function Invoke-Check {
     $before = Get-Neighbours   # compared again at the end
 
     # ---- Known-bad DNS servers ----
-    foreach ($s in $dns) { if ($KnownBad -contains $s) { Add-Danger 'DNS server' 'known to be malicious'; Add-Fact 'Malicious DNS' $s } }
-    Add-Fact 'DNS servers' ($dns -join ' ')
+    foreach ($s in $dns) { if ($KnownBad -contains $s) { Add-Danger 'label.dnsServer' 'finding.dnsMalicious'; Add-Fact 'label.maliciousDns' $s } }
+    Add-Fact 'label.dnsServers' ($dns -join ' ')
 
     # ---- Where does this network send well-known sites? ----
     $pairs = @{}
@@ -529,7 +562,7 @@ function Invoke-Check {
     foreach ($s in $dns) {
         $alive = $false
         for ($n = 0; $n -lt 2 -and -not $alive; $n++) { $alive = (Invoke-DnsQuery $s 'www.google.com').Replied }
-        if (-not $alive) { Add-Fact 'DNS server' "$s didn't answer directly"; continue }
+        if (-not $alive) { Add-Fact 'label.dnsServer' (t 'fact.noDirectAnswer' @{ server = $s }); continue }
         $working += $s
         $readable = 0
         foreach ($site in $Sites) {
@@ -539,7 +572,7 @@ function Invoke-Check {
         }
         if ($readable -eq 0) {
             $Report.Finished = $false
-            Add-Fact 'DNS server' "$s gave no readable answers"
+            Add-Fact 'label.dnsServer' (t 'fact.unreadable' @{ server = $s })
         }
     }
 
@@ -551,8 +584,8 @@ function Invoke-Check {
         $site, $ip = $pair.Split(' ')
         if ($KnownBad -contains $ip) {
             $fake++
-            Add-Danger 'Websites' 'some lead to a fake server'
-            Add-Fact 'Fake server' "$site -> $ip (known)"
+            Add-Danger 'label.websites' 'finding.sitesFake'
+            Add-Fact 'label.fakeServer' (t 'fact.knownBad' @{ site = $site; address = $ip })
         } elseif (Test-PrivateAddress $ip) {
             $blocked += $site
         } else {
@@ -560,20 +593,21 @@ function Invoke-Check {
             if ($status -eq 'ok') { $good++ }
             elseif ($status -eq 'badcert' -and $portal -ne 'login') {
                 $fake++
-                Add-Danger 'Websites' "some lead to a server that isn't real"
-                Add-Fact 'Bad certificate' "$site -> $ip"
+                Add-Danger 'label.websites' 'finding.sitesBadCertificate'
+                Add-Fact 'label.badCertificate' "$site -> $ip"
             }
         }
     }
     if ($blocked.Count -gt 0) {
-        Add-Fact 'Private address' (($blocked | Select-Object -Unique) -join ' ')
-        Add-Caution 'Websites' 'some point to a private address' 'Some websites are blocked or redirected here. Ask IT before signing in to anything.'
+        Add-Fact 'label.privateAddress' (($blocked | Select-Object -Unique) -join ' ')
+        Add-Caution 'label.websites' 'finding.sitesPrivate'
+        Add-Advice 'advice.sitesPrivate'
     }
     if ($good -eq 0) {
         $Report.Finished = $false
-        Add-Check 'info' 'Websites' 'none could be confirmed'
+        Add-Check 'info' 'label.websites' 'finding.sitesUnconfirmed'
     } elseif ($fake -eq 0) {
-        Add-Check 'ok' 'Websites' "lead to the real servers ($good addresses tested)"
+        Add-Check 'ok' 'label.websites' 'finding.sitesReal' @{ count = $good }
     }
 
     # ---- Is something opening secure traffic with a certificate this computer trusts? ----
@@ -581,8 +615,9 @@ function Invoke-Check {
     if ($Report.Issuers.Count -ge 5) {
         $names = @($Report.Issuers.Values | Sort-Object -Unique)
         if ($names.Count -eq 1) {
-            Add-Caution 'Secure traffic' "inspected by $($names[0])" "Something is opening your secure traffic. Some antivirus and work computers do this. If you're not sure, don't sign in to anything and ask IT."
-        } else { Add-Check 'ok' 'Secure traffic' 'no sign of inspection' }
+            Add-Caution 'label.secureTraffic' 'finding.trafficInspected' @{ name = $names[0] }
+            Add-Advice 'advice.trafficInspected'
+        } else { Add-Check 'ok' 'label.secureTraffic' 'finding.trafficClean' }
     }
 
     # ---- Does the network keep people on insecure pages? (HTTPS downgrade) ----
@@ -595,20 +630,22 @@ function Invoke-Check {
             if ($redirect -and $page.Location -like 'https://*') { $secure++ }
             elseif (($page.Code -ge 200 -and $page.Code -lt 300) -or ($redirect -and $page.Location -like 'http://*')) { $down += $site }
         }
-        if ($down.Count -ge 2) { Add-Danger 'Secure pages' 'several sites are kept on insecure pages' }
-        elseif ($down.Count -eq 1) { Add-Caution 'Secure pages' 'one site stayed on an insecure page' 'A website may be blocked or altered here. Check for https:// in the address before you sign in.' }
-        elseif ($secure -gt 0) { Add-Check 'ok' 'Secure pages' "sites switch to https ($secure tested)" }
-        if ($down.Count) { Add-Fact 'Insecure pages' ($down -join ' ') }
+        if ($down.Count -ge 2) { Add-Danger 'label.securePages' 'finding.pagesInsecure' }
+        elseif ($down.Count -eq 1) {
+            Add-Caution 'label.securePages' 'finding.pagesOneInsecure'
+            Add-Advice 'advice.pagesOneInsecure'
+        } elseif ($secure -gt 0) { Add-Check 'ok' 'label.securePages' 'finding.pagesSecure' @{ count = $secure } }
+        if ($down.Count) { Add-Fact 'label.insecurePages' ($down -join ' ') }
     }
 
     # ---- This computer's own firewall (a tip, since it isn't about the network) ----
     try {
         $off = @(Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object { "$($_.Enabled)" -eq 'False' })
         if ($off.Count) {
-            Add-Fact 'Firewall' "off for $(($off | ForEach-Object { $_.Name }) -join ' ')"
-            $Report.Tip = 'Windows firewall is off. Turn it on in Windows Security > Firewall & network protection, unless your antivirus has its own firewall.'
-        } else { Add-Check 'ok' 'Firewall' 'on' }
-    } catch { Add-Check 'info' 'Firewall' "couldn't confirm it's on" }
+            Add-Fact 'label.firewall' (t 'fact.firewallOffFor' @{ profiles = ($off | ForEach-Object { $_.Name }) -join ' ' })
+            $Report.Tip = t 'advice.firewallWindows'
+        } else { Add-Check 'ok' 'label.firewall' 'finding.firewallOn' }
+    } catch { Add-Check 'info' 'label.firewall' 'finding.firewallUnknown' }
 
     # ---- Does DNS make up answers? ----
     if ($portal -ne 'login') {
@@ -616,8 +653,9 @@ function Invoke-Check {
         foreach ($s in $working) {
             for ($n = 0; $n -lt $Tries; $n++) {
                 if ((Invoke-DnsQuery $s $madeUp).Ips.Count -gt 0) {
-                    Add-Fact 'Made-up answers' "from DNS server $s"
-                    Add-Caution 'DNS answers' "made up for sites that don't exist" 'This network changes some website lookups. Use a phone hotspot for work or banking.'
+                    Add-Fact 'label.madeUpAnswers' (t 'fact.madeUpBy' @{ server = $s })
+                    Add-Caution 'label.dnsAnswers' 'finding.dnsMadeUp'
+                    Add-Advice 'advice.dnsMadeUp'
                     break
                 }
             }
@@ -642,16 +680,17 @@ function Invoke-Check {
             if ($known) {
                 $added = @($ownDns | Where-Object { $known -notcontains $_ })
                 if ($added.Count) {
-                    Add-Fact 'New DNS' ($added -join ' ')
-                    Add-Fact 'Previous DNS' ($known -join ' ')
-                    Add-Caution 'DNS settings' 'changed since last time' "This Wi-Fi's settings changed since your last check. That's normal if you turned a VPN on or off, or someone updated the router. If nobody expected it, use a phone hotspot and tell IT. If it was expected, run: wificheck --forget"
-                } else { Add-Check 'ok' 'DNS settings' 'same as last time' }
+                    Add-Fact 'label.newDns' ($added -join ' ')
+                    Add-Fact 'label.previousDns' ($known -join ' ')
+                    Add-Caution 'label.dnsSettings' 'finding.dnsChanged'
+                    Add-Advice 'advice.dnsChanged' @{ command = 'wificheck --forget' }
+                } else { Add-Check 'ok' 'label.dnsSettings' 'finding.dnsSame' }
             } elseif ($Report.Level -lt 2 -and $Report.Finished) {
                 [void][IO.Directory]::CreateDirectory($StateDir)
                 [IO.File]::AppendAllText($StateFile, "$mac`t$($ownDns -join ' ')`r`n")
-                Add-Check 'info' 'DNS settings' 'first visit, saved to compare next time'
+                Add-Check 'info' 'label.dnsSettings' 'finding.dnsFirstVisit'
             }
-        } catch { Add-Check 'info' 'DNS settings' "couldn't compare with last time" }
+        } catch { Add-Check 'info' 'label.dnsSettings' 'finding.dnsNotCompared' }
     }
     return $portal
 }
@@ -659,69 +698,69 @@ function Invoke-Check {
 if ($FirstArg -eq '--home') { exit (Invoke-HomeScan) }
 
 Write-Host ''
-Write-Host 'Checking this network. This can take up to a minute...'
+Say 'start.checkingWindows'
 $missing = @(Get-MissingParts)
 if ($missing.Count) {
-    Show-Banner 'COULD NOT CHECK' 'Yellow' 'Black'
-    Write-Host "Use your phone's hotspot for work or banking for now."
+    Show-Banner (t 'result.notChecked') 'Yellow' 'Black'
+    Say 'result.notCheckedAdvice'
     Show-MissingParts $missing
     exit 3
 }
 $portal = 'offline'
 try { $portal = Invoke-Check } catch {
     $Report.Finished = $false
-    Add-Fact 'Error' $_.Exception.Message
+    Add-Fact 'label.error' $_.Exception.Message
 }
 
 if ($Report.Level -eq 2) {
     $rc = 2
-    Show-Banner 'DO NOT USE THIS WI-FI' 'DarkRed' 'White' 'danger'
-    Write-Host 'What to do' -ForegroundColor White
-    Write-Host "  1. Disconnect now. Use your phone's hotspot instead."
-    Write-Host "  2. Don't sign in to anything here."
-    Write-Host '  3. Tell IT and send them a photo of this window.'
-    Write-Host '  4. If you clicked past a security warning here, tell IT that too.'
+    Show-Banner (t 'result.danger') 'DarkRed' 'White' 'danger'
+    Write-Host (t 'result.whatToDo') -ForegroundColor White
+    Write-Step 1 'result.dangerDisconnect'
+    Write-Step 2 'result.dangerNoSignIn'
+    Write-Step 3 'result.dangerTellIt'
+    Write-Step 4 'result.dangerClickedPast'
 } elseif (-not $Report.Finished) {
     $rc = 3
-    Show-Banner 'COULD NOT CHECK' 'Yellow' 'Black'
-    Write-Host 'What to do' -ForegroundColor White
+    Show-Banner (t 'result.notChecked') 'Yellow' 'Black'
+    Write-Host (t 'result.whatToDo') -ForegroundColor White
     if ($portal -eq 'login') {
-        Write-Host '  1. This Wi-Fi has a login page. Open your browser and finish it.'
-        Write-Host "     Don't use your work or email password there."
-        Write-Host '  2. Then run this check again.'
+        Write-Step 1 'result.loginPage'
+        Write-Wrapped '     ' (t 'result.loginPassword')
+        Write-Step 2 'result.loginRunAgain'
     } else {
-        Write-Host "  1. Make sure you're connected, then run this check again."
-        Write-Host "  2. If it still fails, use your phone's hotspot for work or banking."
+        Write-Step 1 'result.offlineConnect'
+        Write-Step 2 'result.offlineHotspot'
     }
     foreach ($note in $Report.Notes) { Write-Wrapped '  - ' $note }
 } elseif ($Report.Level -eq 1) {
     $rc = 1
-    Show-Banner 'CAUTION' 'Yellow' 'Black'
-    Write-Host 'What to do' -ForegroundColor White
+    Show-Banner (t 'result.caution') 'Yellow' 'Black'
+    Write-Host (t 'result.whatToDo') -ForegroundColor White
     foreach ($note in $Report.Notes) { Write-Wrapped '  - ' $note }
 } else {
     $rc = 0
-    Show-Banner 'OK - NO PROBLEMS FOUND' 'Green' 'Black' 'ok'
-    Write-Host 'You can use this Wi-Fi. Never click past a security warning, on any Wi-Fi.'
+    Show-Banner (t 'result.ok') 'Green' 'Black' 'ok'
+    Say 'result.okAdvice'
 }
 
 if ($Report.Checks.Count) {
     Write-Host ''
-    Write-Host 'Checks' -ForegroundColor White
+    Write-Host (t 'result.checks') -ForegroundColor White
     foreach ($status in 'danger', 'caution', 'ok', 'info') {
         foreach ($check in $Report.Checks) { if ($check.Status -eq $status) { Write-Row $status $check.Label $check.Text } }
     }
 }
 if ($Report.Tip -and $Report.Level -lt 2) {
     Write-Host ''
-    Write-Host 'Tip' -ForegroundColor White
+    Write-Host (t 'result.tip') -ForegroundColor White
     Write-Wrapped '  ! ' $Report.Tip
 }
 if ($Report.Facts.Count) {
     Write-Host ''
-    Write-Host 'Details for IT' -ForegroundColor White
+    Write-Host (t 'result.details') -ForegroundColor White
     foreach ($fact in $Report.Facts) { Write-Host ('  {0,-17} {1}' -f $fact.Label, $fact.Text) }
 }
 Write-Host ''
-Write-Host "This catches common problems. It can't prove that a network is safe." -ForegroundColor DarkGray
+Write-Host (t 'result.limit') -ForegroundColor DarkGray
 exit $rc

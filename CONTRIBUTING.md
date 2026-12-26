@@ -10,6 +10,7 @@ By taking part, you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 - Run it on a real Windows PC and report what happened. Automatic tests can't cover double-clicking or
   Wi-Fi detection there.
 - Report a wrong result, in either direction.
+- [Translate](#translate) it into your language.
 - Tell us where the wording confused you or someone you gave it to.
 
 ## Build
@@ -57,9 +58,28 @@ npm run build -- --out ~/Desktop/wificheck
 - The Windows part must work in PowerShell 5.1, and the Mac part in Bash 3.2. Both come with the system.
 - Use plain ASCII in `src`. The build stops if it finds anything else.
 - Don't add tools that people have to install.
+- Put text that people see in `locales/en.json`, and use its key in the code, as in
+  `check ok label.router finding.routerOk`. The build stops if a key is missing or unused.
 - Write messages for someone who has never heard of DNS. Technical details belong under
   "Details for IT".
 - Prefer CAUTION when a sign can have a normal cause. DO NOT USE is for strong evidence of tampering.
+
+### Translate
+
+1. Copy `locales/en.json` to a file named after the language code, such as `fr.json` or `pt-BR.json`.
+2. Translate the text on the right of each line. Keep the keys on the left, and keep placeholders such
+   as `{count}` exactly as they are. You can move them within the sentence.
+3. Delete any line you haven't translated. It shows in English until someone translates it.
+4. Run `npm run build`. It stops if a key or placeholder is wrong, and counts what's left to translate.
+5. Try it: `WIFICHECK_LANG=fr ./dist/0.1.0/wificheck` on Mac or Linux. In PowerShell on Windows, run
+   `$env:WIFICHECK_LANG = 'fr'` first, then `.\dist\0.1.0\wificheck.cmd`.
+
+People decide whether to trust a network from this text, so ask another speaker of the language to
+read it before you send it. Keep labels under 17 characters so the columns line up. Columns can still
+be uneven in languages with wide characters, such as Japanese.
+
+A few messages stay in English: errors shown before the language is known, and error text that comes
+from Windows. The Python version isn't translated.
 
 ### Adding a malicious address
 

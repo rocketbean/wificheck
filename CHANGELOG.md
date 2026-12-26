@@ -15,3 +15,5 @@ First version.
   servers, open Wi-Fi and proxies
 - `--home`, which looks for risky features on your own router and lists connected devices
 - Double-click installers and terminal versions for Windows, Mac and Linux
+- `--about`, which shows the version, author and links
+- Support for translations. Only English is included so far
