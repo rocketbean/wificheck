@@ -76,6 +76,7 @@ if ($FirstArg.StartsWith('-') -and $FirstArg -notin '--install', '--uninstall', 
     Write-Host 'wificheck              check the network you are on'
     Write-Host 'wificheck --home       look closer at a network you own (router and devices)'
     Write-Host 'wificheck --forget     forget the networks it remembers'
+    Write-Host 'wificheck --install    install it for this user'
     Write-Host 'wificheck --uninstall  remove WiFi Check'
     exit 0
 }

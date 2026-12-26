@@ -70,6 +70,7 @@ On Linux, the check needs `curl` and `dig`. If one is missing, the installer off
 | `wificheck` | Checks the network you're on |
 | `wificheck --home` | Checks your own router for risky features and lists connected devices |
 | `wificheck --forget` | Forgets the networks it remembers |
+| `wificheck --install` | Installs it for this user, from a copy you downloaded or built |
 | `wificheck --uninstall` | Removes everything it installed |
 | `wificheck 1.2.3.4` | Also tests the DNS server at that address |
 
@@ -145,11 +146,17 @@ You need [Node.js](https://nodejs.org) 20.15 or newer. There are no packages to 
 npm run build
 ```
 
-This makes the installers for Windows, Mac and Linux, whichever system you build on. It also zips
-them for sharing: the Mac file can lose its permission to run if it's downloaded without the zip.
+This makes the files for Windows, Mac and Linux, whichever system you build on. They're saved in a
+folder named after the version in `package.json`, such as `dist/0.1.0`:
 
-They're saved in `dist`. To always use another folder, change `outputDir` in `build.config.json`.
-To change it once:
+| File | Use |
+|---|---|
+| `wificheck-windows.zip`, `wificheck-mac-linux.zip` | Installers to share. The Mac file can lose its permission to run if it's downloaded without the zip |
+| `Install WiFi Check.cmd`, `Install WiFi Check.command` | The same installers, unzipped |
+| `wificheck.cmd` (Windows), `wificheck` (Mac and Linux) | For the terminal. Checks the network without installing, or installs with `--install` |
+
+To always use another folder instead of `dist`, change `outputDir` in `build.config.json`. To change
+it once:
 
 ```bash
 npm run build -- --out ~/Desktop/wificheck
