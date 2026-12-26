@@ -15,7 +15,8 @@ rem
 rem  Both files are identical. The script detects the system and runs the
 rem  matching part. If its own name starts with "Install" it installs itself,
 rem  otherwise it checks the network. Checking changes no settings. It saves
-rem  one small file on this computer: each router's address and DNS servers.
+rem  small files on this computer: each router's address and DNS servers,
+rem  and what you marked safe or ignored.
 rem  The checker never asks for a password. On Linux only, the installer can
 rem  add missing tools (curl, dig) if you say yes, and Linux then asks for
 rem  your computer password. Windows and Mac need no extra tools.

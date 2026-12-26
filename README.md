@@ -94,7 +94,11 @@ On Linux, the check needs `curl` and `dig`. If one is missing, the installer off
 |---|---|
 | `wificheck` | Checks the network you're on |
 | `wificheck --home` | Checks your own router for risky features and lists connected devices |
-| `wificheck --forget` | Forgets the networks it remembers |
+| `wificheck --safe 1` | Marks item 1 from the last check as safe |
+| `wificheck --ignore 1` | Ignores item 1 from the last check |
+| `wificheck --marked` | Lists what you marked |
+| `wificheck --unmark 1` | Undoes mark 1 in that list. Use `all` for all of them |
+| `wificheck --forget` | Forgets the networks it remembers and what you marked |
 | `wificheck --install` | Installs it for this user, from a copy you downloaded or built |
 | `wificheck --uninstall` | Removes everything it installed |
 | `wificheck --version` | Shows the version |
@@ -113,6 +117,24 @@ network, and asks you to confirm first.
 | CAUTION | 1 | Something is unusual. It may have a normal cause |
 | DO NOT USE THIS WI-FI | 2 | Strong signs of tampering |
 | COULD NOT CHECK | 3 | No internet, a login page, or something is missing |
+
+### Mark something safe or ignore it
+
+When the result is CAUTION, wificheck numbers the unusual items at the end. **Mark safe** means you
+checked it and it's fine. **Ignore** means you only want to stop hearing about it.
+
+```text
+Checks
+  ! Secure traffic    inspected by Office Filter  [marked safe]
+```
+
+- The item stays in your results with a tag, and the result is still CAUTION.
+- A mark only counts for that router and those exact details. If the DNS server or device changes, the
+  item shows without a tag again.
+- You can't mark anything when the result is DO NOT USE.
+
+For now, marking only adds the tag. It's meant for a background version that isn't built yet, where
+marked items won't send notifications.
 
 ## Checks
 
@@ -192,8 +214,9 @@ There are no reports, analytics or accounts. A check contacts:
 - eight well-known sites, to test their certificates
 - one Google page and one Apple page, to detect Wi-Fi login pages
 
-It saves one small file on your computer with each router's hardware address and DNS servers.
-`wificheck --forget` deletes it.
+It saves small files on your computer with each router's hardware address and DNS servers, and with the
+items you marked or could mark after the last check.
+`wificheck --forget` deletes them.
 
 If it finds a suspicious address, it shows a link to [ARIN](https://www.arin.net), one of the official
 internet address registries. wificheck never contacts ARIN itself. If you open the link, ARIN sees your

@@ -2,7 +2,11 @@
   "help": {
     "check": "check the network you are on",
     "home": "look closer at a network you own (router and devices)",
-    "forget": "forget the networks it remembers",
+    "safe": "mark item 1 from the last check as safe",
+    "ignore": "ignore item 1 from the last check",
+    "marked": "list what you marked",
+    "unmark": "undo mark 1 in that list, or use all",
+    "forget": "forget the networks it remembers and what you marked",
     "install": "install it for this user",
     "uninstall": "remove WiFi Check",
     "version": "show the version",
@@ -18,7 +22,7 @@
     "checkingWindows": "Checking this network. This can take up to a minute...",
     "useCmdFile": "On Windows, please double-click the .cmd file instead.",
     "unsupported": "Sorry, this system isn't supported: {system}",
-    "forgotten": "Done. WiFi Check has forgotten the networks it remembered.",
+    "forgotten": "Done. WiFi Check has forgotten the networks it remembered and what you marked.",
     "pressReturn": "Press Return to finish."
   },
   "missing": {
@@ -153,6 +157,24 @@
     "router": "Your traffic could be passing through someone else's device. They could see which sites you visit, and read anything on pages that aren't secure.",
     "dnsChanged": "If nobody you trust changed this, someone could have altered the router to send you to fake websites.",
     "notStolen": "This doesn't mean your accounts were stolen. The risk is higher if you typed a password here, especially after clicking past a security warning. If you did, change that password using another connection."
+  },
+  "mark": {
+    "title": "Already know about this?",
+    "howSafe": "If you checked it and it's fine, type: {command}",
+    "howIgnore": "If you only want to stop hearing about it, type: {command}",
+    "stillListed": "It stays in your results with a tag, and only counts for this network. If the details change, the tag goes away.",
+    "allMarked": "You already marked everything unusual found here.",
+    "safe": "marked safe",
+    "ignored": "ignored",
+    "savedSafe": "Marked safe: {item}",
+    "savedIgnored": "Ignored: {item}",
+    "undo": "To undo it, type: {command}",
+    "noItem": "There's no item with that number. Run a check first, then use a number it shows.",
+    "none": "You haven't marked anything.",
+    "listed": "{item} [{tag}], router {router}",
+    "removed": "Done. The mark is removed.",
+    "noMark": "There's no mark with that number. To see the list, type: {command}",
+    "failed": "Couldn't save the change in {path}"
   },
   "lookup": {
     "title": "Who owns these addresses?",

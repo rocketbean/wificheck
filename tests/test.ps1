@@ -87,8 +87,24 @@ Assert "known malicious DNS server (exit code $($run.Code), expected 2)" ($run.C
     $run.Text -match 'What this could mean' -and $run.Text.Contains('arin.net/rdap/?query=')) $run.Text
 Remove-Item -LiteralPath $copy
 
+# The test computer has nothing to mark, so this writes what a check would have offered
+$stateDir = Split-Path $stateFile
+[void](New-Item -ItemType Directory -Force $stateDir)
+$row = "02-00-00-00-00-01`tfinding.wifiOpen`t-`tWi-Fi: open, with no password"
+[IO.File]::WriteAllText((Join-Path $stateDir 'last.txt'), "$row`r`n")
+$run = Invoke-Tool 'wificheck' @('--safe', '1')
+Assert 'mark safe' ($run.Code -eq 0 -and $run.Text -match 'Marked safe: Wi-Fi') $run.Text
+$run = Invoke-Tool 'wificheck' @('--ignore', '1')
+Assert 'ignore replaces the earlier mark' ($run.Code -eq 0 -and [IO.File]::ReadAllText((Join-Path $stateDir 'marked.txt')) -eq "ignored`t$row`r`n") $run.Text
+$run = Invoke-Tool 'wificheck' '--marked'
+Assert 'list marks' ($run.Code -eq 0 -and $run.Text.Contains('1. Wi-Fi: open, with no password [ignored]')) $run.Text
+$run = Invoke-Tool 'wificheck' @('--unmark', '2')
+Assert 'wrong number' ($run.Code -eq 1) $run.Text
+$run = Invoke-Tool 'wificheck' @('--unmark', '1')
+Assert 'unmark' ($run.Code -eq 0 -and $run.Text -match 'removed') $run.Text
+
 $run = Invoke-Tool 'wificheck' '--forget'
-Assert '--forget' ($run.Code -eq 0 -and -not (Test-Path -LiteralPath $stateFile)) $run.Text
+Assert '--forget' ($run.Code -eq 0 -and -not (Test-Path -LiteralPath $stateDir)) $run.Text
 
 $run = Invoke-Tool $command '--uninstall'
 Assert 'uninstall' ($run.Code -eq 0) $run.Text
