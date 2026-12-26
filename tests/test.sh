@@ -7,7 +7,7 @@ WORK=$(mktemp -d) || exit 1
 trap 'rm -rf "$WORK"' EXIT
 VERSION=$(node -p "require('$ROOT/package.json').version")
 BUILT="$WORK/built files/$VERSION"
-INSTALLER="$BUILT/Install WiFi Check.command"
+INSTALLER="$BUILT/Install WifiCheck.command"
 node "$ROOT/scripts/build.mjs" --out "${BUILT%/*}" >/dev/null || exit 1
 export HOME="$WORK/home" SHELL=/bin/bash WIFICHECK_LANG=en
 unset XDG_STATE_HOME XDG_DATA_HOME http_proxy https_proxy HTTPS_PROXY
@@ -30,7 +30,7 @@ case "$url" in
   https://*)
     host=${url#https://}; host=${host%/}
     [ "$TEST_PROBLEM" = badcert ] && [ "$host" = github.com ] && exit 60
-    org="Issuer for $host"; [ "$TEST_PROBLEM" = inspected ] && org="Office Filter"; [ "$TEST_PROBLEM" = inspected2 ] && org="Another Filter"
+    org="Issuer for $host"; [ "$TEST_PROBLEM" = inspected ] && org="Office Filter"; [ "$TEST_PROBLEM" = inspected2 ] && org="Another Filter"; [ "$TEST_PROBLEM" = quotes ] && org='A "B" \ C'
     echo "*  issuer: C=US; O=$org; CN=Test" >&2 ;;
   http://github.com/)   case "$TEST_PROBLEM" in downgrade*) printf '200 ' ;; *) printf '301 %s' "https://github.com/" ;; esac ;;
   http://www.paypal.com/) [ "$TEST_PROBLEM" = downgrade2 ] && printf '200 ' || printf '301 %s' "https://www.paypal.com/" ;;
@@ -90,7 +90,7 @@ expect() {  # name, problem, exit code, then text the output must contain
   pass "$name"
 }
 
-if cmp -s "$INSTALLER" "$BUILT/Install WiFi Check.cmd"; then pass "both installers are identical"
+if cmp -s "$INSTALLER" "$BUILT/Install WifiCheck.cmd"; then pass "both installers are identical"
 else fail "the two installers differ"; fi
 if LC_ALL=C grep -q '[^ -~[:cntrl:]]' "$INSTALLER"; then fail "the installer must stay plain ASCII"
 else pass "the installer is plain ASCII"; fi
@@ -101,6 +101,7 @@ then pass "line endings are correct"; else fail "line endings are wrong"; fi
 
 build_in() {  # contents of build.config.json, then build arguments
   rm -rf "$WORK/project"; mkdir "$WORK/project"
+  mkdir "$WORK/project/app"; cp -R "$ROOT/app/src" "$WORK/project/app"
   cp -R "$ROOT/src" "$ROOT/scripts" "$ROOT/locales" "$ROOT/package.json" "$WORK/project"
   if [ -d "$WORK/languages" ]; then cp "$WORK/languages/"* "$WORK/project/locales"; fi
   echo "$1" > "$WORK/project/build.config.json"; shift
@@ -108,7 +109,7 @@ build_in() {  # contents of build.config.json, then build arguments
 }
 unset INIT_CWD   # npm test sets this, and it would change where --out points
 build_in '{"outputDir": "my builds"}' >/dev/null
-if [ -x "$WORK/project/my builds/$VERSION/Install WiFi Check.command" ]; then pass "outputDir setting"; else fail "outputDir setting"; fi
+if [ -x "$WORK/project/my builds/$VERSION/Install WifiCheck.command" ]; then pass "outputDir setting"; else fail "outputDir setting"; fi
 build_in '{"outputDir": "~/built"}' >/dev/null
 if [ -e "$HOME/built/$VERSION/wificheck-windows.zip" ]; then pass "outputDir in the home folder"; else fail "outputDir in the home folder"; fi
 build_in '{"outputDir": "unused"}' --out elsewhere >/dev/null
@@ -218,10 +219,30 @@ run "" --marked;            shows "no marks left" 0 "haven't marked anything"
 run twin;                   run "" --ignore 1; run twin
 shows "mark a router warning" 1 "[ignored]"
 
+# --json: each line of the script is one thing that must be true about the result
+json() {  # name, problem, exit code, JavaScript condition on r
+  run "$2" --json
+  if [ "$code" -eq "$3" ] && node -e 'const r = JSON.parse(process.argv[1]); process.exit(eval(process.argv[2]) ? 0 : 1)' "$output" "$4" 2>/dev/null
+  then pass "$1"; else fail "$1 (exit code $code)" "$output"; fi
+}
+bash "$WORK/wificheck" --forget >/dev/null
+json "JSON: ok"       ""       0 'r.result === "ok" && r.version && r.checks.length > 4 && !r.suspects.length && !r.meanings.length'
+json "JSON: caution"  inspected 1 'r.result === "caution" && r.advice.length === 1 && r.checks.some(c => c.id.endsWith("/finding.trafficInspected") && !c.tag)'
+json "JSON: danger"   knownbad 2 'r.result === "danger" && r.suspects[0] === "147.45.69.3" && r.facts.some(f => f.text.includes("->"))'
+json "JSON: offline"  offline  3 'r.result === "unknown" && r.reason === "offline"'
+json "JSON: login page" login  3 'r.result === "unknown" && r.reason === "login"'
+json "JSON: dig missing" nodig 0 'r.result === "partly"'
+json "JSON: quotes and backslashes" quotes 1 'r.checks.some(c => c.text.includes("A \"B\" \\ C"))'
+run inspected
+run "" --safe "$ROUTER_MAC/finding.trafficInspected"; shows "mark by name" 0 "Marked safe"
+json "JSON: tag"      inspected 1 'r.checks.some(c => c.tag === "safe" && !c.text.includes("["))'
+run "" --unmark "$ROUTER_MAC/finding.trafficInspected"; shows "unmark by name" 0 "removed"
+json "JSON: tag removed" inspected 1 'r.checks.every(c => !c.tag)'
+
 bash "$WORK/wificheck" --forget >/dev/null
 if [ ! -e "$STATE" ] && [ ! -e "${STATE%/*}" ]; then pass "--forget"; else fail "--forget left $STATE"; fi
 
-if [ "$(uname -s)" = Darwin ]; then ICON="$HOME/Desktop/WiFi Check.command"; RC="$HOME/.bash_profile"
+if [ "$(uname -s)" = Darwin ]; then ICON="$HOME/Desktop/WifiCheck terminal.command"; RC="$HOME/.bash_profile"
 else ICON="$HOME/.local/share/applications/wificheck.desktop"; RC="$HOME/.bashrc"; fi
 BIN="$HOME/.local/bin/wificheck"
 "$BUILT/wificheck" --install </dev/null >/dev/null 2>&1

@@ -1,7 +1,7 @@
 // Joins the files in src/ into one script that runs on Windows, Mac and Linux.
 //   npm run build                      saves to <outputDir in build.config.json>/<version>
 //   npm run build -- --out ~/Desktop   saves to ~/Desktop/<version> this time
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,13 +39,19 @@ function source(name) {
   return text;
 }
 
+function appSources() {
+  const folder = join(ROOT, 'app/src');
+  return Object.fromEntries(readdirSync(folder).filter((name) => /\.(vue|js)$/.test(name))
+    .map((name) => [`app/src/${name}`, readFileSync(join(folder, name), 'utf8')]));
+}
+
 // Bash skips everything up to CMDBLOCK, and Windows stops at the exit above it.
 // The Windows part needs CRLF line endings, and the first line and the Bash part need LF.
 function combine() {
   const languages = loadMessages(join(ROOT, 'locales'));
   const powershell = source('windows.ps1');
   const bash = source('unix.sh').replace(/^#!.*\n/, '');
-  checkKeys(languages.en, { 'windows.ps1': powershell, 'unix.sh': bash });
+  checkKeys(languages.en, { 'src/windows.ps1': powershell, 'src/unix.sh': bash, ...appSources() });
 
   const windows = [
     source('launcher.cmd'),
@@ -92,12 +98,12 @@ try {
   mkdirSync(out, { recursive: true });
   // The script installs itself when its name starts with "Install", and checks the network otherwise
   const files = {
-    'Install WiFi Check.cmd': script,
-    'Install WiFi Check.command': script,
+    'Install WifiCheck.cmd': script,
+    'Install WifiCheck.command': script,
     'wificheck.cmd': script,
     wificheck: script,
-    'wificheck-windows.zip': zip('Install WiFi Check.cmd', script),
-    'wificheck-mac-linux.zip': zip('Install WiFi Check.command', script),
+    'wificheck-windows.zip': zip('Install WifiCheck.cmd', script),
+    'wificheck-mac-linux.zip': zip('Install WifiCheck.command', script),
   };
   console.log(`Saved to ${out}`);
   for (const [name, content] of Object.entries(files)) {

@@ -27,7 +27,7 @@ folder named after the version in `package.json`, such as `dist/0.1.0`:
 | File | Use |
 |---|---|
 | `wificheck-windows.zip`, `wificheck-mac-linux.zip` | Installers to share. The Mac file can lose its permission to run if it's downloaded without the zip |
-| `Install WiFi Check.cmd`, `Install WiFi Check.command` | The same installers, unzipped |
+| `Install WifiCheck.cmd`, `Install WifiCheck.command` | The same installers, unzipped |
 | `wificheck.cmd` (Windows), `wificheck` (Mac and Linux) | For the terminal. Checks the network without installing, or installs with `--install` |
 
 To always use another folder instead of `dist`, change `outputDir` in `build.config.json`. To change
@@ -37,6 +37,34 @@ it once:
 npm run build -- --out ~/Desktop/wificheck
 ```
 
+### Build the app
+
+The app needs a few more tools. People who install the finished app don't need them.
+
+1. Install Node.js 20.19 or newer and [Rust](https://rustup.rs), then the
+   [tools Tauri needs](https://tauri.app/start/prerequisites/) on your system.
+2. Build it:
+
+```bash
+cd app
+npm install
+npm run build
+```
+
+The result is in `app/src-tauri/target/release/bundle`. You can only build the app for the system you're
+on. GitHub builds all three for each pull request that changes the app, and you can download them from the
+**App** workflow run.
+
+| Command, in `app` | What it does |
+|---|---|
+| `npm run dev` | Runs the app and reloads the panel as you edit |
+| `npm run preview` | Shows the panel in a browser with made-up results. Add `?state=caution`, `danger`, `login`, `checking` or `new` to the address |
+| `npm run web:build`, then `cargo test` in `src-tauri` | Runs the app's tests |
+
+The panel is in `app/src`, and the tray icon, network watching and notifications are in
+`app/src-tauri/src`. The checks aren't in either: they belong in `src`, and the app reads them with
+`wificheck --json`.
+
 ## Change the code
 
 1. Fork the repository and create a [branch](#branches).
@@ -45,7 +73,7 @@ npm run build -- --out ~/Desktop/wificheck
    - `src/unix.sh` is the Mac and Linux part.
    - `src/launcher.cmd` starts the Windows part.
 3. Run the tests: `npm test` on Mac or Linux, or `npm run test:windows` on Windows. The Windows test
-   installs WiFi Check and removes it again.
+   installs WifiCheck and removes it again.
 4. Open a pull request with a [clear title](#commits-and-pull-request-titles). GitHub runs the tests on
    all three systems.
 
@@ -58,6 +86,7 @@ npm run build -- --out ~/Desktop/wificheck
 - The Windows part must work in PowerShell 5.1, and the Mac part in Bash 3.2. Both come with the system.
 - Use plain ASCII in `src`. The build stops if it finds anything else.
 - Don't add tools that people have to install.
+- `--json` is what the app reads. If you change it, update the app too.
 - Put text that people see in `locales/en.json`, and use its key in the code, as in
   `check ok label.router finding.routerOk`. The build stops if a key is missing or unused.
 - Write messages for someone who has never heard of DNS. Technical details belong under

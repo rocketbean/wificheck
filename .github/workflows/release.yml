@@ -14,8 +14,11 @@ jobs:
   test:
     uses: ./.github/workflows/test.yml
 
+  app:
+    uses: ./.github/workflows/app.yml
+
   draft:
-    needs: test
+    needs: [test, app]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -46,8 +49,21 @@ jobs:
       - name: Build
         run: |
           npm run build -- --out "$RUNNER_TEMP/release"
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: app-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/app
+
+      - name: Rename the apps and list the checksums
+        run: |
           cd "$RUNNER_TEMP/release/$VERSION"
-          sha256sum wificheck wificheck.cmd *.zip > SHA256SUMS.txt
+          find "$RUNNER_TEMP/app" -name '*.dmg' -exec mv {} WifiCheck-app-mac.dmg \;
+          find "$RUNNER_TEMP/app" -name '*.exe' -exec mv {} WifiCheck-app-windows.exe \;
+          find "$RUNNER_TEMP/app" -name '*.deb' -exec mv {} WifiCheck-app-linux.deb \;
+          find "$RUNNER_TEMP/app" -name '*.AppImage' -exec mv {} WifiCheck-app-linux.AppImage \;
+          sha256sum wificheck wificheck.cmd *.zip WifiCheck-app-* > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Create the draft
@@ -58,8 +74,12 @@ jobs:
 
           | Download | For |
           |---|---|
+          | `WifiCheck-app-mac.dmg` | The menu bar app for Mac |
+          | `WifiCheck-app-windows.exe` | The taskbar app for Windows 10 and 11 |
+          | `WifiCheck-app-linux.deb` | The tray app for Ubuntu and Debian |
+          | `WifiCheck-app-linux.AppImage` | The tray app for other Linux systems |
           | `wificheck-windows.zip` | Windows 10 and 11: unzip, then double-click the installer |
-          | `wificheck-mac-linux.zip` | Mac: unzip, then double-click the installer. Linux: unzip, then run `bash "Install WiFi Check.command"` |
+          | `wificheck-mac-linux.zip` | Mac: unzip, then double-click the installer. Linux: unzip, then run `bash "Install WifiCheck.command"` |
           | `wificheck.cmd`, `wificheck` | Terminal versions for Windows, and for Mac and Linux |
 
           The files aren't signed, so your system may warn you about them. `SHA256SUMS.txt` lets you check that a download is complete and unchanged.
@@ -69,4 +89,4 @@ jobs:
           if gh release view "v$VERSION" >/dev/null 2>&1; then gh release delete "v$VERSION" --yes; fi
           gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "wificheck $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md" \
-            wificheck-windows.zip wificheck-mac-linux.zip wificheck.cmd wificheck SHA256SUMS.txt
+            wificheck-windows.zip wificheck-mac-linux.zip wificheck.cmd wificheck WifiCheck-app-* SHA256SUMS.txt

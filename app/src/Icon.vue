@@ -1,0 +1,18 @@
+<script setup>
+defineProps({ name: { type: String, required: true }, size: { type: Number, default: 18 } });
+</script>
+
+<template>
+  <svg :width="size" :height="size" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{ busy: name === 'busy' }">
+    <template v-if="name === 'check'"><circle cx="12" cy="12" r="11" fill="currentColor" stroke="none" /><path class="cut" d="m7 12.5 3.5 3.5L17 9" /></template>
+    <template v-else-if="name === 'warning'"><path d="M12 2.5 23 21.5H1z" fill="currentColor" stroke="none" /><path class="cut" d="M12 9.5v5M12 18v.1" /></template>
+    <template v-else-if="name === 'stop'"><path d="M7.5 1h9L23 7.5v9L16.500 23h-9L1 16.500v-9z" fill="currentColor" stroke="none" /><path class="cut" d="m8.500 8.500 7 7m0-7-7 7" /></template>
+    <template v-else-if="name === 'question'"><circle cx="12" cy="12" r="10" /><path d="M9.300 9.200a2.800 2.800 0 1 1 4 2.600c-.9.400-1.300 1-1.300 1.900M12 17v.1" /></template>
+    <template v-else-if="name === 'info'"><circle cx="12" cy="12" r="10" /><path d="M12 11v6M12 7.500v.1" /></template>
+    <path v-else-if="name === 'shield'" d="M12 2 4 5v6.500c0 5 3.400 8.700 8 10.500 4.600-1.800 8-5.500 8-10.500V5z" />
+    <template v-else-if="name === 'busy'"><circle cx="12" cy="12" r="10" opacity=".25" /><path d="M12 2a10 10 0 0 1 10 10" /></template>
+    <path v-else-if="name === 'back'" d="m14 6-6 6 6 6" />
+    <template v-else-if="name === 'sliders'"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="3" /><circle cx="8" cy="17" r="3" /></template>
+    <path v-else-if="name === 'github'" fill="currentColor" stroke="none" d="M12 .297c-6.630 0-12 5.373-12 12 0 5.303 3.438 9.800 8.205 11.385.600.113.820-.258.820-.577 0-.285-.010-1.040-.015-2.040-3.338.724-4.042-1.610-4.042-1.610C4.422 18.070 3.633 17.700 3.633 17.700c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.070 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.760-1.605-2.665-.300-5.466-1.332-5.466-5.930 0-1.310.465-2.380 1.235-3.220-.135-.303-.540-1.523.105-3.176 0 0 1.005-.322 3.300 1.230.960-.267 1.980-.399 3-.405 1.020.006 2.040.138 3 .405 2.280-1.552 3.285-1.230 3.285-1.230.645 1.653.240 2.873.120 3.176.765.840 1.230 1.910 1.230 3.220 0 4.610-2.805 5.625-5.475 5.920.420.360.810 1.096.810 2.220 0 1.606-.015 2.896-.015 3.286 0 .315.210.690.825.570C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
+  </svg>
+</template>
