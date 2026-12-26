@@ -78,7 +78,8 @@ header { flex: none; position: relative; padding: 12px 18px; }
 .cut { stroke: var(--base); }
 .draw { stroke-dasharray: 1; animation: draw .4s .12s var(--out) backwards; }
 
-.body { position: relative; flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 14px; }
+/* Windows gives scrollbars their own space and draws them light */
+.body { position: relative; flex: 1; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .35) transparent; padding: 14px; display: flex; flex-direction: column; gap: 14px; }
 .body > * { flex: none; animation: rise .32s var(--out) backwards; }
 .body > :nth-child(2) { animation-delay: .05s; }
 .body > :nth-child(n+3) { animation-delay: .1s; }
