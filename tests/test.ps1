@@ -3,7 +3,9 @@
 # Run: npm run test:windows
 $ErrorActionPreference = 'Stop'
 $built = Join-Path ([IO.Path]::GetTempPath()) 'wificheck built files'
-$installer = Join-Path $built 'Install WiFi Check.cmd'
+$version = (Get-Content -Raw (Join-Path (Split-Path $PSScriptRoot) 'package.json') | ConvertFrom-Json).version
+$installer = Join-Path $built "$version\Install WiFi Check.cmd"
+$terminal = Join-Path $built "$version\wificheck.cmd"
 $installDir = Join-Path $env:LOCALAPPDATA 'Programs\WiFiCheck'
 $command = Join-Path $installDir 'wificheck.cmd'
 $stateFile = Join-Path $env:LOCALAPPDATA 'WiFiCheck\networks.txt'
@@ -33,6 +35,9 @@ function Invoke-Tool([string]$File, [string[]]$Arguments) {
 
 $pathBefore = Get-UserPath
 
+$run = Invoke-Tool $terminal '--help'
+Assert 'terminal version' ($run.Code -eq 0 -and $run.Text -match '--install') $run.Text
+
 $run = Invoke-Tool $installer
 Assert 'install' ($run.Code -eq 0) $run.Text
 Assert 'command file exists' (Test-Path -LiteralPath $command)
@@ -55,7 +60,7 @@ $altered = $source.Replace('$KnownBad = @(', "`$KnownBad = @('192.0.2.53', ")
 Assert 'test copy was altered' ($altered -ne $source)
 [IO.File]::WriteAllText($copy, $altered)
 $run = Invoke-Tool $copy '192.0.2.53'
-Assert 'known malicious DNS server' ($run.Code -eq 2 -and $run.Text -match 'DO NOT USE THIS WI-FI') $run.Text
+Assert "known malicious DNS server (exit code $($run.Code), expected 2)" ($run.Code -eq 2 -and $run.Text -match 'DO NOT USE THIS WI-FI') $run.Text
 Remove-Item -LiteralPath $copy
 
 $run = Invoke-Tool 'wificheck' '--forget'

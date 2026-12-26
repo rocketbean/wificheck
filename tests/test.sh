@@ -5,13 +5,14 @@
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d) || exit 1
 trap 'rm -rf "$WORK"' EXIT
-BUILT="$WORK/built files"
+VERSION=$(node -p "require('$ROOT/package.json').version")
+BUILT="$WORK/built files/$VERSION"
 INSTALLER="$BUILT/Install WiFi Check.command"
-node "$ROOT/scripts/build.mjs" --out "$BUILT" >/dev/null || exit 1
+node "$ROOT/scripts/build.mjs" --out "${BUILT%/*}" >/dev/null || exit 1
 export HOME="$WORK/home" SHELL=/bin/bash
 unset XDG_STATE_HOME XDG_DATA_HOME http_proxy https_proxy HTTPS_PROXY
 mkdir -p "$HOME/Desktop" "$WORK/bin"
-cp "$INSTALLER" "$WORK/wificheck"   # any name that doesn't start with "Install" runs the check
+cp "$BUILT/wificheck" "$WORK/wificheck"
 STATE="$HOME/.local/state/wificheck/networks"
 ROUTER_MAC=02:00:00:00:00:01
 failed=0
@@ -106,11 +107,11 @@ build_in() {  # contents of build.config.json, then build arguments
 }
 unset INIT_CWD   # npm test sets this, and it would change where --out points
 build_in '{"outputDir": "my builds"}' >/dev/null
-if [ -x "$WORK/project/my builds/Install WiFi Check.command" ]; then pass "outputDir setting"; else fail "outputDir setting"; fi
+if [ -x "$WORK/project/my builds/$VERSION/Install WiFi Check.command" ]; then pass "outputDir setting"; else fail "outputDir setting"; fi
 build_in '{"outputDir": "~/built"}' >/dev/null
-if [ -e "$HOME/built/wificheck-windows.zip" ]; then pass "outputDir in the home folder"; else fail "outputDir in the home folder"; fi
+if [ -e "$HOME/built/$VERSION/wificheck-windows.zip" ]; then pass "outputDir in the home folder"; else fail "outputDir in the home folder"; fi
 build_in '{"outputDir": "unused"}' --out elsewhere >/dev/null
-if [ -e "$WORK/elsewhere/wificheck-mac-linux.zip" ] && [ ! -e "$WORK/project/unused" ]; then pass "--out"; else fail "--out"; fi
+if [ -e "$WORK/elsewhere/$VERSION/wificheck-mac-linux.zip" ] && [ ! -e "$WORK/project/unused" ]; then pass "--out"; else fail "--out"; fi
 output=$(build_in '{"outputDir": ""}')
 case "$?$output" in 1*"needs a folder path"*) pass "empty outputDir is refused" ;; *) fail "empty outputDir is refused" "$output" ;; esac
 
@@ -137,6 +138,9 @@ if [ ! -e "$STATE" ]; then pass "--forget"; else fail "--forget left $STATE"; fi
 if [ "$(uname -s)" = Darwin ]; then ICON="$HOME/Desktop/WiFi Check.command"; RC="$HOME/.bash_profile"
 else ICON="$HOME/.local/share/applications/wificheck.desktop"; RC="$HOME/.bashrc"; fi
 BIN="$HOME/.local/bin/wificheck"
+"$BUILT/wificheck" --install </dev/null >/dev/null 2>&1
+if [ -x "$BIN" ]; then pass "install from the terminal version"; else fail "install from the terminal version"; fi
+"$BIN" --uninstall >/dev/null 2>&1
 echo "# my own settings" > "$RC"
 output=$(bash "$INSTALLER" </dev/null 2>&1); code=$?
 if [ $code -eq 0 ] && [ -x "$BIN" ] && [ -e "$ICON" ]; then pass "install"; else fail "install" "$output"; fi

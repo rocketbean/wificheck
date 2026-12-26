@@ -38,9 +38,8 @@ if !RC! GTR 3 (
 )
 echo.
 pause
-if exist "%~f0" exit /b !RC!
-rem An uninstall deleted this file, and exit /b would try to read it again.
+rem After an uninstall this file is gone, and exit /b would try to read it again.
 rem A goto with no label leaves the script without reading it.
-if !RC! EQU 0 ((goto) 2>nul & cmd /c exit 0) else ((goto) 2>nul & cmd /c exit 1)
+for %%R in (!RC!) do (goto) 2>nul & cmd /c exit %%R
 )
 

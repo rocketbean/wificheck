@@ -1,6 +1,6 @@
 // Joins the files in src/ into one script that runs on Windows, Mac and Linux.
-//   npm run build                      saves to outputDir in build.config.json
-//   npm run build -- --out ~/Desktop   saves somewhere else this time
+//   npm run build                      saves to <outputDir in build.config.json>/<version>
+//   npm run build -- --out ~/Desktop   saves to ~/Desktop/<version> this time
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -17,6 +17,12 @@ function outputDir() {
 
   const config = JSON.parse(readFileSync(join(ROOT, 'build.config.json'), 'utf8'));
   return toPath(config.outputDir, ROOT, 'outputDir in build.config.json');
+}
+
+function version() {
+  const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+  if (!/^\d+\.\d+\.\d+[\w.+-]*$/.test(version)) throw new Error('version in package.json must look like 1.2.3');
+  return version;
 }
 
 function toPath(value, base, setting) {
@@ -75,17 +81,23 @@ function zip(name, content) {
 }
 
 try {
-  const out = outputDir();
+  const out = join(outputDir(), version());
   const script = combine();
   mkdirSync(out, { recursive: true });
-  for (const [name, archive] of [
-    ['Install WiFi Check.cmd', 'wificheck-windows.zip'],
-    ['Install WiFi Check.command', 'wificheck-mac-linux.zip'],
-  ]) {
-    writeFileSync(join(out, name), script);
-    chmodSync(join(out, name), 0o755);
-    writeFileSync(join(out, archive), zip(name, script));
-    console.log(`${join(out, name)}\n${join(out, archive)}`);
+  // The script installs itself when its name starts with "Install", and checks the network otherwise
+  const files = {
+    'Install WiFi Check.cmd': script,
+    'Install WiFi Check.command': script,
+    'wificheck.cmd': script,
+    wificheck: script,
+    'wificheck-windows.zip': zip('Install WiFi Check.cmd', script),
+    'wificheck-mac-linux.zip': zip('Install WiFi Check.command', script),
+  };
+  console.log(`Saved to ${out}`);
+  for (const [name, content] of Object.entries(files)) {
+    writeFileSync(join(out, name), content);
+    if (!name.endsWith('.zip')) chmodSync(join(out, name), 0o755);
+    console.log(`  ${name}`);
   }
 } catch (error) {
   console.error(`Build failed: ${error.message}`);
