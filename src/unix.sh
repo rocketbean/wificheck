@@ -184,7 +184,49 @@ do_install() {
 
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/wificheck"
 STATE="$STATE_DIR/networks"   # one line per router: hardware address, tab, DNS servers
-forget() { rm -f "$STATE"; rmdir "$STATE_DIR" 2>/dev/null; }
+LAST="$STATE_DIR/last"        # what the last check offered to mark: router, finding, details, text
+MARKED="$STATE_DIR/marked"    # what the user marked: safe or ignored, then the same four columns
+forget() { rm -f "$STATE" "$LAST" "$MARKED" "$MARKED.new"; rmdir "$STATE_DIR" 2>/dev/null; }
+
+row_number() {  # file, number. Prints that row, or fails
+  case "$2" in ""|*[!0-9]*) return 1 ;; esac
+  awk -v n="$2" 'NR == n + 0 {print; found = 1} END {exit !found}' "$1" 2>/dev/null
+}
+mark_item() {  # safe or ignored, number from the last check
+  local row router finding details text old
+  row=$(row_number "$LAST" "$2") || { say mark.noItem; exit 1; }
+  IFS=$'\t' read -r router finding details text <<< "$row"
+  {
+    # Replace an earlier mark for the same item
+    if [ -e "$MARKED" ]; then
+      while IFS= read -r old; do
+        case "$old" in *$'\t'"$router"$'\t'"$finding"$'\t'"$details"$'\t'*) ;; *) printf '%s\n' "$old" ;; esac
+      done < "$MARKED"
+    fi
+    printf '%s\t%s\n' "$1" "$row"
+  } > "$MARKED.new" 2>/dev/null && mv -f "$MARKED.new" "$MARKED" || { say mark.failed path "$MARKED"; exit 1; }
+  if [ "$1" = safe ]; then say mark.savedSafe item "$text"; else say mark.savedIgnored item "$text"; fi
+  say mark.undo command "wificheck --unmark $(grep -c . "$MARKED")"
+  exit 0
+}
+list_marks() {
+  [ -s "$MARKED" ] || { say mark.none; exit 0; }
+  local n=0 tag router finding details text
+  while IFS=$'\t' read -r tag router finding details text; do
+    n=$((n + 1))
+    if [ "$tag" = safe ]; then tag=$(t mark.safe); else tag=$(t mark.ignored); fi
+    echo "  $n. $(t mark.listed item "$text" tag "$tag" router "$router")"
+  done < "$MARKED"
+  exit 0
+}
+unmark_item() {  # number from the list, or all
+  if [ "$1" = all ]; then rm -f "$MARKED"
+  else
+    row_number "$MARKED" "$1" >/dev/null || { say mark.noMark command "wificheck --marked"; exit 1; }
+    awk -v n="$1" 'NR != n + 0' "$MARKED" > "$MARKED.new" && mv -f "$MARKED.new" "$MARKED" || { say mark.failed path "$MARKED"; exit 1; }
+  fi
+  say mark.removed; exit 0
+}
 
 do_uninstall() {
   forget
@@ -209,6 +251,10 @@ case "$1" in
   --install)   do_install ;;
   --uninstall) do_uninstall ;;
   --forget)    forget; say start.forgotten; exit 0 ;;
+  --safe)      mark_item safe "$2" ;;
+  --ignore)    mark_item ignored "$2" ;;
+  --marked)    list_marks ;;
+  --unmark)    unmark_item "$2" ;;
   --home)      ;;   # handled further down
   --version)   echo "wificheck @VERSION@"; exit 0 ;;
   --about)
@@ -220,6 +266,10 @@ case "$1" in
   -*)
     help_line "wificheck" help.check
     help_line "wificheck --home" help.home
+    help_line "wificheck --safe 1" help.safe
+    help_line "wificheck --ignore 1" help.ignore
+    help_line "wificheck --marked" help.marked
+    help_line "wificheck --unmark 1" help.unmark
     help_line "wificheck --forget" help.forget
     help_line "wificheck --install" help.install
     help_line "wificheck --uninstall" help.uninstall
@@ -241,7 +291,8 @@ trap 'rm -rf "$TMP"' EXIT
 LEVEL=0         # 0 ok, 1 caution, 2 danger
 FINISHED=1
 LIMITED=0       # 1 when a missing tool meant skipping part of the check
-CHECKS=""       # one line per row: status|label|text
+CHECKS=""       # one line per row: status|finding key|label|text
+DETAILS=""      # what a mark must match exactly, one line each: finding key|value
 FACTS=""
 NOTES=""        # one line per note
 TIP=""
@@ -264,7 +315,7 @@ fi
 check() {  # status, label key, finding key, then placeholder names and values
   local status="$1" label row
   label=$(t "$2"); shift 2
-  row="$status|$label|$(t "$@")"
+  row="$status|$1|$label|$(t "$@")"
   case "$NL$CHECKS" in *"$NL$row$NL"*) return ;; esac
   CHECKS="$CHECKS$row$NL"
 }
@@ -277,6 +328,7 @@ advise()  {  # advice key, then placeholder names and values
   local note; note=$(t "$@")
   case "$NL$NOTES" in *"$NL$note$NL"*) ;; *) NOTES="$NOTES$note$NL" ;; esac
 }
+detail()  { DETAILS="$DETAILS$1|$2$NL"; }   # finding key, value
 danger()  { LEVEL=2; check danger "$@"; }
 explain() {  # message key
   local text; text=$(t "$1")
@@ -417,6 +469,7 @@ if [ "$(uname)" = "Darwin" ]; then
   IFACE=$(route -n get default 2>/dev/null | awk '/interface:/{print $2}')
   SECURITY=$(ipconfig getsummary "$IFACE" 2>/dev/null | awk -F' : ' '/^ *Security/{print $2; exit}')
   PROXY=$(scutil --proxy | grep -E '(HTTPEnable|HTTPSEnable|SOCKSEnable|ProxyAutoConfigEnable) : 1')
+  PROXY_SERVER=$(scutil --proxy | grep -E '(Proxy|Port|URLString) : ' | tr -s ' \n' ' ')
 else
   DNS=$(awk '/^nameserver/{print $2}' /etc/resolv.conf 2>/dev/null | awk '!seen[$0]++')
   case "$DNS" in
@@ -432,6 +485,7 @@ else
     [ -n "$LINE" ] && SECURITY=${LINE#yes:} && [ -z "$SECURITY" ] && SECURITY=OPEN
   fi
   PROXY="${https_proxy:-}${HTTPS_PROXY:-}${http_proxy:-}"
+  PROXY_SERVER="${https_proxy:-} ${HTTPS_PROXY:-} ${http_proxy:-}"
 fi
 OWN_DNS=$(printf '%s\n' $DNS | sed 's/%.*//' | sort -u)
 [ $# -gt 0 ] && DNS=$(printf '%s\n' $DNS "$@" | awk '!seen[$0]++')
@@ -439,7 +493,7 @@ OWN_DNS=$(printf '%s\n' $DNS | sed 's/%.*//' | sort -u)
 case "$(echo "$SECURITY" | tr '[:lower:]' '[:upper:]')" in
   "")            check info label.wifi finding.wifiUnknown ;;
   *WPA*|*OWE*)   check ok label.wifi finding.wifiEncrypted type "$SECURITY" ;;
-  *WEP*)         caution label.wifi finding.wifiWeak type "$SECURITY"; advise advice.wifiWeak ;;
+  *WEP*)         caution label.wifi finding.wifiWeak type "$SECURITY"; detail finding.wifiWeak "$SECURITY"; advise advice.wifiWeak ;;
   *NONE*|*OPEN*) caution label.wifi finding.wifiOpen; advise advice.wifiOpen ;;
   *)             check info label.wifi finding.wifiOther type "$SECURITY" ;;
 esac
@@ -455,6 +509,8 @@ esac
 
 if [ -n "$PROXY" ]; then
   caution label.proxy finding.proxyOn; advise advice.proxy
+  # Without any user name and password in the address
+  detail finding.proxyOn "$(printf '%s' "$PROXY_SERVER" | sed 's#//[^/@]*@#//#g')"
 fi
 
 # ---- Login page, or no internet? ----
@@ -553,7 +609,7 @@ while read -r status h ip; do
     danger label.websites finding.sitesFake; fact label.fakeServer "$(t fact.knownBad site "$h" address "$ip")"
     explain meaning.sitesWrong; suspect "$ip"
   elif is_private "$ip"; then
-    BLOCKED="$BLOCKED $h"
+    BLOCKED="$BLOCKED $h"; detail finding.sitesPrivate "$h $ip"
   elif [ "$status" = "badcert" ] && [ "$PORTAL" != "login" ]; then
     FAKE="$FAKE $h"
     danger label.websites finding.sitesBadCertificate; fact label.badCertificate "$h -> $ip"
@@ -577,7 +633,8 @@ fi
 cat "$TMP"/issuer.* 2>/dev/null | sort -u > "$TMP/issuers"
 if [ "$(cut -d'|' -f1 "$TMP/issuers" | sort -u | grep -c .)" -ge 5 ]; then
   if [ "$(cut -d'|' -f2 "$TMP/issuers" | sort -u | grep -c .)" -eq 1 ]; then
-    caution label.secureTraffic finding.trafficInspected name "$(cut -d'|' -f2 "$TMP/issuers" | head -1)"
+    issuer=$(cut -d'|' -f2 "$TMP/issuers" | head -1)
+    caution label.secureTraffic finding.trafficInspected name "$issuer"; detail finding.trafficInspected "$issuer"
     advise advice.trafficInspected; explain meaning.trafficInspected
   else
     check ok label.secureTraffic finding.trafficClean
@@ -595,7 +652,7 @@ if [ "$PORTAL" = "open" ]; then
   done
   case "$(echo $DOWN | wc -w | tr -d ' ')" in
     0) [ "$SECURE" -gt 0 ] && check ok label.securePages finding.pagesSecure count "$SECURE" ;;
-    1) caution label.securePages finding.pagesOneInsecure; advise advice.pagesOneInsecure; explain meaning.pagesInsecure ;;
+    1) caution label.securePages finding.pagesOneInsecure; detail finding.pagesOneInsecure "$(echo $DOWN)"; advise advice.pagesOneInsecure; explain meaning.pagesInsecure ;;
     *) danger label.securePages finding.pagesInsecure; explain meaning.pagesInsecure ;;
   esac
   [ -n "$DOWN" ] && fact label.insecurePages "$(echo $DOWN)"
@@ -621,7 +678,7 @@ if have dig && [ "$PORTAL" != "login" ]; then
     for n in $TRIES; do
       if [ -n "$(ask "$s" "$MADE_UP")" ]; then
         fact label.madeUpAnswers "$(t fact.madeUpBy server "$s")"
-        caution label.dnsAnswers finding.dnsMadeUp; advise advice.dnsMadeUp
+        caution label.dnsAnswers finding.dnsMadeUp; detail finding.dnsMadeUp "$s"; advise advice.dnsMadeUp
         break
       fi
     done
@@ -635,10 +692,10 @@ if [ -z "$ROUTER" ] || [ -z "$ROUTER_MAC2" ]; then
 else
   TWINS=$(neighbours | awk -v ip="$ROUTER" -v mac="$ROUTER_MAC2" '$2 == mac && $1 != ip {print $1}' | sort -u)
   if [ -n "$TWINS" ]; then
-    caution label.router finding.routerShared; advise advice.router; explain meaning.router
+    caution label.router finding.routerShared; detail finding.routerShared "$(echo $TWINS)"; advise advice.router; explain meaning.router
     fact label.router "$(t fact.sameAddress router "$ROUTER" hardware "$ROUTER_MAC2" others "$(echo $TWINS)")"
   elif [ -n "$ROUTER_MAC" ] && [ "$ROUTER_MAC" != "$ROUTER_MAC2" ]; then
-    caution label.router finding.routerChanged; advise advice.router; explain meaning.router
+    caution label.router finding.routerChanged; detail finding.routerChanged "$ROUTER_MAC"; advise advice.router; explain meaning.router
     fact label.router "$(t fact.changedAddress router "$ROUTER" before "$ROUTER_MAC" after "$ROUTER_MAC2")"
   else
     check ok label.router finding.routerOk
@@ -656,7 +713,7 @@ if [ -n "$ROUTER_MAC2" ] && [ -n "$OWN_DNS" ]; then
     if [ -n "$ADDED" ]; then
       fact label.newDns "$(echo $ADDED)"
       fact label.previousDns "$KNOWN"
-      caution label.dnsSettings finding.dnsChanged; advise advice.dnsChanged command "wificheck --forget"
+      caution label.dnsSettings finding.dnsChanged; detail finding.dnsChanged "$(echo $ADDED)"; advise advice.dnsChanged command "wificheck --forget"
       explain meaning.dnsChanged
       for s in $ADDED; do suspect "$s"; done
     else
@@ -669,6 +726,36 @@ if [ -n "$ROUTER_MAC2" ] && [ -n "$OWN_DNS" ]; then
     fi
   fi
 fi
+
+# ---- What did the user mark safe or ignore? ----
+# A mark counts only for this router, this finding and exactly these details
+details_of() {  # finding key. Control characters are removed because the network chooses some of this text
+  local found
+  found=$(printf '%s' "$DETAILS" | awk -F'|' -v f="$1" '$1 == f {print substr($0, length(f) + 2)}' |
+    sort -u | tr '\n' ' ' | tr -d '\000-\037\177')
+  echo "${found:--}"
+}
+tag_of() {  # finding key. Prints safe, ignored or nothing
+  local tag router finding details text wanted
+  [ -n "$ROUTER_MAC2" ] && [ -s "$MARKED" ] || return 0
+  wanted=$(details_of "$1"); wanted=${wanted% }
+  while IFS=$'\t' read -r tag router finding details text; do
+    [ "$router" = "$ROUTER_MAC2" ] && [ "$finding" = "$1" ] && [ "$details" = "$wanted" ] && { echo "$tag"; return 0; }
+  done < "$MARKED"
+}
+: > "$TMP/unmarked"; TAGGED=""
+while IFS='|' read -r status finding label text; do
+  if [ "$status" = caution ]; then
+    case "$(tag_of "$finding")" in
+      safe)    text="$text  [$(t mark.safe)]" ;;
+      ignored) text="$text  [$(t mark.ignored)]" ;;
+      *)       details=$(details_of "$finding")
+               printf '%s\t%s\t%s\t%s\n' "$ROUTER_MAC2" "$finding" "${details% }" "$(printf '%s: %s' "$label" "$text" | tr -d '\000-\037\177')" >> "$TMP/unmarked" ;;
+    esac
+  fi
+  [ -n "$status" ] && TAGGED="$TAGGED$status|$finding|$label|$text$NL"
+done <<< "$CHECKS"
+CHECKS=$TAGGED
 
 # ---- Result ----
 banner() {  # color, text, symbol
@@ -703,6 +790,7 @@ elif [ "$FINISHED" -eq 0 ]; then
 elif [ "$LEVEL" -eq 1 ]; then
   RC=1
   banner "$ON_YELLOW" "$(t result.caution)"
+  [ ! -s "$TMP/unmarked" ] && { say mark.allMarked; echo; }
   heading "$(t result.whatToDo)"; show_notes
 else
   RC=0
@@ -723,7 +811,7 @@ fi
 if [ -n "$CHECKS" ]; then
   echo; heading "$(t result.checks)"
   for wanted in danger caution ok info; do   # problems first
-    printf '%s' "$CHECKS" | while IFS='|' read -r status label text; do
+    printf '%s' "$CHECKS" | while IFS='|' read -r status finding label text; do
       [ "$status" = "$wanted" ] && show_row "$status" "$label" "$text"
     done
   done
@@ -732,6 +820,17 @@ if [ -n "$TIP" ] && [ "$LEVEL" -lt 2 ]; then
   echo; heading "$(t result.tip)"; wrap "$TIP" "  $YELLOW!$OFF "
 fi
 if [ -n "$FACTS" ]; then echo; heading "$(t result.details)"; printf '%s' "$FACTS"; fi
+# Only a CAUTION result offers this, so signs of tampering can't be hidden
+rm -f "$LAST"
+if [ "$RC" -eq 1 ] && [ -n "$ROUTER_MAC2" ] && [ -s "$TMP/unmarked" ] &&
+   mkdir -p "$STATE_DIR" 2>/dev/null && cp "$TMP/unmarked" "$LAST" 2>/dev/null; then
+  echo; heading "$(t mark.title)"
+  n=0
+  while IFS=$'\t' read -r router finding details text; do n=$((n + 1)); echo "  $n. $text"; done < "$LAST"
+  wrap "$(t mark.howSafe command "wificheck --safe 1")" "  " "  "
+  wrap "$(t mark.howIgnore command "wificheck --ignore 1")" "  " "  "
+  wrap "$(t mark.stillListed)" "  " "  "
+fi
 if [ -n "$SUSPECTS" ]; then   # only links, so wificheck itself never contacts the registry
   echo; heading "$(t lookup.title)"
   for s in $SUSPECTS; do echo "  https://search.arin.net/rdap/?query=$s"; done

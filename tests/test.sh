@@ -30,7 +30,7 @@ case "$url" in
   https://*)
     host=${url#https://}; host=${host%/}
     [ "$TEST_PROBLEM" = badcert ] && [ "$host" = github.com ] && exit 60
-    org="Issuer for $host"; [ "$TEST_PROBLEM" = inspected ] && org="Office Filter"
+    org="Issuer for $host"; [ "$TEST_PROBLEM" = inspected ] && org="Office Filter"; [ "$TEST_PROBLEM" = inspected2 ] && org="Another Filter"
     echo "*  issuer: C=US; O=$org; CN=Test" >&2 ;;
   http://github.com/)   case "$TEST_PROBLEM" in downgrade*) printf '200 ' ;; *) printf '301 %s' "https://github.com/" ;; esac ;;
   http://www.paypal.com/) [ "$TEST_PROBLEM" = downgrade2 ] && printf '200 ' || printf '301 %s' "https://www.paypal.com/" ;;
@@ -184,8 +184,42 @@ printf '%s\t198.51.100.1\n' "$ROUTER_MAC" > "$STATE"
 expect "DNS changed"             ""         1 "CAUTION" "changed since last time" "198.51.100.1" "nobody you trust changed this"
 expect "private addresses get no link" private 1 "CAUTION"
 case "$output" in *"query=10.0.0.9"*|*"query=192.168"*) fail "a private address got a link" "$output" ;; esac
+
+# Marking: wificheck run by hand, with the problem it should find
+run() { problem=$1; shift; output=$(TEST_PROBLEM="$problem" bash "$WORK/wificheck" "$@" </dev/null 2>&1); code=$?; }
+shows() {  # name, exit code, text it must contain, text it must not contain
+  if [ "$code" -ne "$2" ]; then fail "$1: exit code $code, expected $2" "$output"; return; fi
+  case "$output" in *"$3"*) ;; *) fail "$1: missing \"$3\"" "$output"; return ;; esac
+  if [ -n "$4" ]; then case "$output" in *"$4"*) fail "$1: should not show \"$4\"" "$output"; return ;; esac; fi
+  pass "$1"
+}
 bash "$WORK/wificheck" --forget >/dev/null
-if [ ! -e "$STATE" ]; then pass "--forget"; else fail "--forget left $STATE"; fi
+run "" --safe 1;            shows "nothing to mark yet" 1 "no item with that number"
+run inspected;              shows "offers to mark a caution" 1 "1. Secure traffic: inspected by Office Filter" "[marked safe]"
+run "" --safe 2;            shows "wrong number" 1 "no item with that number"
+run "" --safe 1;            shows "mark safe" 0 "Marked safe: Secure traffic"
+run inspected;              shows "marked item is still listed, and still CAUTION" 1 "inspected by Office Filter  [marked safe]" "Already know about this?"
+run inspected2;             shows "changed details lose the tag" 1 "inspected by Another Filter" "[marked safe]"
+run "" --ignore 1;          shows "ignore" 0 "Ignored: Secure traffic"
+run inspected2;             shows "ignored item is tagged" 1 "inspected by Another Filter  [ignored]"
+run "" --marked;            shows "list marks" 0 "2. Secure traffic: inspected by Another Filter [ignored], router $ROUTER_MAC"
+OTHER_ROUTER=02:00:00:00:00:99
+sed "s/$ROUTER_MAC/$OTHER_ROUTER/" "$WORK/bin/arp" > "$WORK/arp"; sed "s/$ROUTER_MAC/$OTHER_ROUTER/" "$WORK/bin/ip" > "$WORK/ip"
+mkdir "$WORK/other"; mv "$WORK/arp" "$WORK/ip" "$WORK/other"; chmod +x "$WORK/other/"*
+SAVED_PATH=$PATH; PATH="$WORK/other:$PATH"
+run inspected;              shows "a mark doesn't count on another network" 1 "inspected by Office Filter" "[marked safe]"
+PATH=$SAVED_PATH
+run knownbad;               shows "tampering can't be marked" 2 "DO NOT USE" "Already know about this?"
+run "" --safe 1;            shows "nothing to mark after tampering" 1 "no item with that number"
+run "" --unmark 1;          shows "unmark" 0 "The mark is removed"
+run inspected;              shows "unmarked item has no tag" 1 "inspected by Office Filter" "[marked safe]"
+run "" --unmark all;        shows "unmark all" 0 "removed"
+run "" --marked;            shows "no marks left" 0 "haven't marked anything"
+run twin;                   run "" --ignore 1; run twin
+shows "mark a router warning" 1 "[ignored]"
+
+bash "$WORK/wificheck" --forget >/dev/null
+if [ ! -e "$STATE" ] && [ ! -e "${STATE%/*}" ]; then pass "--forget"; else fail "--forget left $STATE"; fi
 
 if [ "$(uname -s)" = Darwin ]; then ICON="$HOME/Desktop/WiFi Check.command"; RC="$HOME/.bash_profile"
 else ICON="$HOME/.local/share/applications/wificheck.desktop"; RC="$HOME/.bashrc"; fi
