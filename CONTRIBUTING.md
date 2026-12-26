@@ -15,19 +15,24 @@ By taking part, you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Build
 
-You need [Node.js](https://nodejs.org) 20.15 or newer. There are no packages to install.
+Install these first. People who install the finished files don't need them.
 
-```bash
-npm run build
-```
+- [Node.js](https://nodejs.org) 20.19 or newer
+- [Rust](https://rustup.rs) and the [tools Tauri needs](https://tauri.app/start/prerequisites/) on your
+  system, for the app. The terminal version doesn't need them
 
-This makes the files for Windows, Mac and Linux, whichever system you build on. They're saved in a
-folder named after the version in `package.json`, such as `dist/0.1.0`:
+| Command | What it makes |
+|---|---|
+| `npm run build` | The terminal version for all three systems, and the app for the system you're on |
+| `npm run build:terminal` | Only the terminal version. It takes a second and needs no packages |
+
+The files are saved in a folder named after the version in `package.json`, such as `dist/0.1.0`:
 
 | File | Use |
 |---|---|
 | `wificheck-windows.zip`, `wificheck-mac-linux.zip` | Installers to share. The Mac file can lose its permission to run if it's downloaded without the zip |
-| `Install WiFi Check.cmd`, `Install WiFi Check.command` | The same installers, unzipped |
+| `Install WifiCheck.cmd`, `Install WifiCheck.command` | The same installers, unzipped |
+| `WifiCheck-app-mac.dmg`, `WifiCheck-app-windows.exe`, `WifiCheck-app-linux.deb`, `WifiCheck-app-linux.AppImage` | The app. You get the ones for your system |
 | `wificheck.cmd` (Windows), `wificheck` (Mac and Linux) | For the terminal. Checks the network without installing, or installs with `--install` |
 
 To always use another folder instead of `dist`, change `outputDir` in `build.config.json`. To change
@@ -37,6 +42,30 @@ it once:
 npm run build -- --out ~/Desktop/wificheck
 ```
 
+### The app
+
+An app can only be built on its own system: the `.dmg` on a Mac, the `.exe` on Windows, and the `.deb` and
+`.AppImage` on Linux. GitHub builds all of them for each pull request that changes the app, and installs
+and opens the Windows and Linux ones. You can download them from the **App** workflow run.
+
+On a Mac, the `.dmg` works only on Macs with the same kind of processor as yours, unless you run this once:
+
+```bash
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+```
+
+To work on the app, run `npm install` in the `app` folder. Then:
+
+| Command, in `app` | What it does |
+|---|---|
+| `npm run dev` | Runs the app and reloads the panel as you edit |
+| `npm run preview` | Shows the panel in a browser with made-up results. Add `?state=caution`, `danger`, `login`, `checking` or `new` to the address |
+| `npm run web:build`, then `cargo test` in `src-tauri` | Runs the app's tests |
+
+The panel is in `app/src`, and the tray icon, network watching and notifications are in
+`app/src-tauri/src`. The checks aren't in either: they belong in `src`, and the app reads them with
+`wificheck --json`.
+
 ## Change the code
 
 1. Fork the repository and create a [branch](#branches).
@@ -45,7 +74,7 @@ npm run build -- --out ~/Desktop/wificheck
    - `src/unix.sh` is the Mac and Linux part.
    - `src/launcher.cmd` starts the Windows part.
 3. Run the tests: `npm test` on Mac or Linux, or `npm run test:windows` on Windows. The Windows test
-   installs WiFi Check and removes it again.
+   installs WifiCheck and removes it again.
 4. Open a pull request with a [clear title](#commits-and-pull-request-titles). GitHub runs the tests on
    all three systems.
 
@@ -58,6 +87,7 @@ npm run build -- --out ~/Desktop/wificheck
 - The Windows part must work in PowerShell 5.1, and the Mac part in Bash 3.2. Both come with the system.
 - Use plain ASCII in `src`. The build stops if it finds anything else.
 - Don't add tools that people have to install.
+- `--json` is what the app reads. If you change it, update the app too.
 - Put text that people see in `locales/en.json`, and use its key in the code, as in
   `check ok label.router finding.routerOk`. The build stops if a key is missing or unused.
 - Write messages for someone who has never heard of DNS. Technical details belong under

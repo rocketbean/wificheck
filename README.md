@@ -1,6 +1,7 @@
 # wificheck
 
-**Is this Wi-Fi safe to use?** Double-click an icon, or type `wificheck`, and get a plain answer.
+**Is this Wi-Fi safe to use?** Click an icon in your menu bar or taskbar, or type `wificheck` in a
+terminal, and get a plain answer.
 
 Works on Windows 10/11, macOS and Linux. It needs no admin rights on Windows and Mac, and no account.
 
@@ -47,7 +48,9 @@ In the terminal the result is a green, yellow or red bar. Terminals that can't s
 `[OK]` and `[X]`.
 
 > **Status: early version.** Tested on macOS, Linux and Windows, but on Windows only on GitHub's
-> test computers. They have no Wi-Fi, so Wi-Fi security detection there is untested.
+> test computers. They have no Wi-Fi, so Wi-Fi security detection there is untested. The app has only
+> been used by hand on a Mac. On Windows and Linux, GitHub's test computers install it, open it and run a
+> check.
 
 ## What it does
 
@@ -56,13 +59,15 @@ In the terminal the result is a green, yellow or red bar. Terminals that can't s
 - Tells you in plain words whether to use the Wi-Fi, and what to do if you shouldn't
 - Explains what a problem could mean, and gives you a link to look up who owns a suspicious address
 - Remembers each network's DNS servers, and warns you if they change
+- With the app, can check by itself when you change networks, and notify you if something is wrong
 - With `--home`, looks for risky features on your own router and lists the devices connected to it
 
 ## What it doesn't do
 
 - **It doesn't protect you.** It isn't a VPN, firewall or antivirus, and it doesn't block anything.
 - **It doesn't fix anything.** Your network and router settings stay as they are.
-- **It doesn't keep watching.** It checks once each time you run it.
+- **It doesn't watch all the time.** The app can check when you join a network and when your computer
+  wakes up. An attack that starts between two checks is missed until the next one.
 - **It doesn't prove a network is safe.** It can't detect:
   - someone capturing Wi-Fi traffic without changing it
   - a copycat hotspot that doesn't tamper with anything
@@ -72,21 +77,62 @@ In the terminal the result is a green, yellow or red bar. Terminals that can't s
 
 ## Install
 
-Download the zip for your system from the Releases page and unzip it, or
-[build the installers yourself](CONTRIBUTING.md#build). Then:
+Download the app, the terminal version or both from the Releases page, or
+[build them yourself](CONTRIBUTING.md#build). They do the same checks.
+
+None of the downloads are signed, so your system may warn you about them. Read the code first, and if
+you're on a work computer, ask your IT team.
+
+### App
+
+| System | Download | How |
+|---|---|---|
+| Windows | `WifiCheck-app-windows.exe` | Double-click it. It adds Microsoft's WebView2 if your PC doesn't have it |
+| Mac | `WifiCheck-app-mac.dmg` | Open it and drag WifiCheck to Applications |
+| Ubuntu, Debian | `WifiCheck-app-linux.deb` | `sudo apt install ./WifiCheck-app-linux.deb` |
+| Other Linux | `WifiCheck-app-linux.AppImage` | Make it executable, then double-click it |
+
+#### The first time you open it
+
+Your computer warns you because the app isn't signed. Only continue if the file came from this project's
+Releases page or from someone you trust.
+
+**Mac**
+
+1. Open WifiCheck from Applications. When macOS says it can't check the app, click **Done**.
+2. Open **System Settings > Privacy & Security** and scroll down to the message about WifiCheck.
+3. Click **Open Anyway**, then confirm with your password or Touch ID.
+
+**Windows**
+
+1. If you see "Windows protected your PC", click **More info**.
+2. Click **Run anyway**.
+
+You only do this once for each version. A work computer may not allow it at all, so ask your IT team.
+
+#### Using it
+
+Click the magnifying glass in your menu bar or taskbar to open the panel. Windows may keep it behind the
+**^** arrow. On Linux, choose **Open WifiCheck** from the icon's menu. Some Linux desktops, such as GNOME,
+only show these icons with an extension.
+
+**Check automatically** is off until you turn it on. Then it checks when you join or change networks and
+when your computer wakes up.
+
+### Terminal version
+
+Unzip the download for your system, then:
 
 | System | How |
 |---|---|
-| Windows | Double-click `Install WiFi Check.cmd` |
-| Mac | Double-click `Install WiFi Check.command` |
-| Linux | Run `bash "Install WiFi Check.command"` |
+| Windows | Double-click `Install WifiCheck.cmd` |
+| Mac | Double-click `Install WifiCheck.command` |
+| Linux | Run `bash "Install WifiCheck.command"` |
 
-Then use the **WiFi Check** icon, or open a new terminal window and type `wificheck`.
+Then use the **WifiCheck terminal** icon, or open a new terminal window and type `wificheck`.
 
-The installers aren't signed, so your system may warn you about them. Read the code first, and if
-you're on a work computer, ask your IT team.
-
-On Linux, the check needs `curl` and `dig`. If one is missing, the installer offers to add it.
+On Linux, both versions need `curl` and `dig`. The terminal installer offers to add them if they're
+missing, and the `.deb` adds them for you. With the AppImage, add them yourself.
 
 ## Commands
 
@@ -101,6 +147,7 @@ On Linux, the check needs `curl` and `dig`. If one is missing, the installer off
 | `wificheck --forget` | Forgets the networks it remembers and what you marked |
 | `wificheck --install` | Installs it for this user, from a copy you downloaded or built |
 | `wificheck --uninstall` | Removes everything it installed |
+| `wificheck --json` | Prints the result as JSON, for other programs |
 | `wificheck --version` | Shows the version |
 | `wificheck --about` | Shows the version, author and links |
 | `wificheck 1.2.3.4` | Also tests the DNS server at that address |
@@ -120,7 +167,8 @@ network, and asks you to confirm first.
 
 ### Mark something safe or ignore it
 
-When the result is CAUTION, wificheck numbers the unusual items at the end. **Mark safe** means you
+When the result is CAUTION, the app shows **Mark safe** and **Ignore** under each unusual item, and the
+terminal version numbers the items for `--safe` and `--ignore`. **Mark safe** means you
 checked it and it's fine. **Ignore** means you only want to stop hearing about it.
 
 ```text
@@ -133,8 +181,7 @@ Checks
   item shows without a tag again.
 - You can't mark anything when the result is DO NOT USE.
 
-For now, marking only adds the tag. It's meant for a background version that isn't built yet, where
-marked items won't send notifications.
+The app doesn't notify you about marked items. The app and the terminal version share the same marks.
 
 ## Checks
 
@@ -200,11 +247,14 @@ add one.
 
 ### How do I update it?
 
-Download the new version and run its installer. It replaces the old one.
+Download the new version and install it the same way. It replaces the old one.
 
 ### How do I remove it?
 
-Type `wificheck --uninstall`.
+- Terminal version: type `wificheck --uninstall`. This also deletes the saved networks and marks that the
+  app uses.
+- App: first turn off **Open when I sign in** and quit it from its settings. Then remove it like any other
+  app: drag it to the Trash on Mac, or uninstall it from Settings on Windows.
 
 ## Privacy
 
@@ -213,6 +263,9 @@ There are no reports, analytics or accounts. A check contacts:
 - the DNS servers of the network you're on
 - eight well-known sites, to test their certificates
 - one Google page and one Apple page, to detect Wi-Fi login pages
+
+The app contacts nothing else. To notice a new network, it reads your computer's own network settings
+every five seconds.
 
 It saves small files on your computer with each router's hardware address and DNS servers, and with the
 items you marked or could mark after the last check.
@@ -224,7 +277,7 @@ IP address and the one you look up.
 
 ## How it works
 
-`Install WiFi Check.cmd` and `Install WiFi Check.command` are **the same file** with two names,
+`Install WifiCheck.cmd` and `Install WifiCheck.command` are **the same file** with two names,
 because Windows and Mac open different file types. It holds a PowerShell part for Windows and a
 Bash part for Mac and Linux, and each system runs only its own part. The build joins it from:
 
@@ -232,6 +285,9 @@ Bash part for Mac and Linux, and each system runs only its own part. The build j
 - `src/unix.sh`, the Mac and Linux part
 - `src/launcher.cmd`, which starts the Windows part
 - `locales/en.json`, the text people see, along with any translations next to it
+
+The app in `app` contains that same file and runs it for every check, so the app and the terminal always
+agree. It's made with [Tauri](https://tauri.app), and one source works on all three systems.
 
 [`python/wifi_check.py`](python/wifi_check.py) is a separate version for Python 3.8 or newer. It
 has JSON output, but not the ARP, DNS history, HTTPS downgrade or home checks. To compare answers, it

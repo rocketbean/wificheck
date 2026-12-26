@@ -1,0 +1,24 @@
+{
+  "name": "wificheck-app",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "preview": "vite",
+    "prepare-check": "node scripts/prepare-check.mjs",
+    "web:dev": "npm run prepare-check && vite",
+    "web:build": "npm run prepare-check && vite build"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "vue": "^3.5.48",
+    "vue-i18n": "^11.6.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "vite": "^8.4.6"
+  }
+}

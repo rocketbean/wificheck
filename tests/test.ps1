@@ -1,18 +1,18 @@
-# Windows tests: install, check, uninstall. This installs WiFi Check for the
+# Windows tests: install, check, uninstall. This installs WifiCheck for the
 # current user and removes it again, so it stops if a copy is already installed.
 # Run: npm run test:windows
 $ErrorActionPreference = 'Stop'
 $built = Join-Path ([IO.Path]::GetTempPath()) 'wificheck built files'
 $version = (Get-Content -Raw (Join-Path (Split-Path $PSScriptRoot) 'package.json') | ConvertFrom-Json).version
-$installer = Join-Path $built "$version\Install WiFi Check.cmd"
+$installer = Join-Path $built "$version\Install WifiCheck.cmd"
 $terminal = Join-Path $built "$version\wificheck.cmd"
-$installDir = Join-Path $env:LOCALAPPDATA 'Programs\WiFiCheck'
+$installDir = Join-Path $env:LOCALAPPDATA 'Programs\wificheck-terminal'
 $command = Join-Path $installDir 'wificheck.cmd'
-$stateFile = Join-Path $env:LOCALAPPDATA 'WiFiCheck\networks.txt'
-$links = 'Desktop', 'Programs' | ForEach-Object { Join-Path ([Environment]::GetFolderPath($_)) 'WiFi Check.lnk' }
+$stateFile = Join-Path $env:LOCALAPPDATA 'wificheck-data\networks.txt'
+$links = 'Desktop', 'Programs' | ForEach-Object { Join-Path ([Environment]::GetFolderPath($_)) 'WifiCheck terminal.lnk' }
 $script:failed = 0
 
-if (Test-Path -LiteralPath $command) { throw "WiFi Check is already installed at $command. Remove it before testing." }
+if (Test-Path -LiteralPath $command) { throw "WifiCheck is already installed at $command. Remove it before testing." }
 
 node (Join-Path (Split-Path $PSScriptRoot) 'scripts\build.mjs') --out $built
 if ($LASTEXITCODE) { throw 'The build failed.' }
@@ -48,6 +48,8 @@ Assert '--about' ($run.Code -eq 0 -and $run.Text -match 'Nikko Mesina') $run.Tex
 # A made-up language, xx, with an accent, a quote and characters PowerShell treats as special
 $project = Join-Path ([IO.Path]::GetTempPath()) 'wificheck translated'
 [void](New-Item -ItemType Directory -Force $project)
+[void](New-Item -ItemType Directory -Force (Join-Path $project 'app'))
+Copy-Item -Recurse -Force (Join-Path (Split-Path $PSScriptRoot) 'app\src') (Join-Path $project 'app')
 foreach ($part in 'src', 'scripts', 'locales', 'package.json', 'build.config.json') {
     Copy-Item -Recurse -Force (Join-Path (Split-Path $PSScriptRoot) $part) $project
 }
@@ -58,7 +60,7 @@ $env:WIFICHECK_LANG = 'xx_ZZ.UTF-8'
 $run = Invoke-Tool (Join-Path $project "dist\$version\wificheck.cmd") '--help'
 $env:WIFICHECK_LANG = 'en'
 # The accent can change on its way through the test's own console, so it isn't compared
-Assert 'translated text' ($run.Code -eq 0 -and $run.Text.Contains('seau, c''est $HOME `n') -and $run.Text.Contains('remove WiFi Check')) $run.Text
+Assert 'translated text' ($run.Code -eq 0 -and $run.Text.Contains('seau, c''est $HOME `n') -and $run.Text.Contains('remove WifiCheck')) $run.Text
 Remove-Item -Recurse -Force $project
 
 $run = Invoke-Tool $installer
@@ -75,6 +77,10 @@ Assert 'wificheck command' ($run.Code -eq 0 -and $run.Text -match '--uninstall')
 $run = Invoke-Tool 'wificheck'
 Write-Host $run.Text
 Assert "check finishes (exit code $($run.Code))" ($run.Code -in 0, 1, 3 -and $run.Text -match 'Details for IT' -and $run.Text -notmatch '(?m)^  Error ')
+
+$run = Invoke-Tool 'wificheck' '--json'
+$json = $run.Text | ConvertFrom-Json
+Assert 'JSON' ($json.version -eq $version -and $json.result -in 'ok', 'caution', 'unknown' -and $json.checks.Count -gt 3) $run.Text
 
 # 192.0.2.53 is reserved for documentation, so nothing ever answers there
 $copy = Join-Path ([IO.Path]::GetTempPath()) 'wificheck-test.cmd'
@@ -96,6 +102,11 @@ $run = Invoke-Tool 'wificheck' @('--safe', '1')
 Assert 'mark safe' ($run.Code -eq 0 -and $run.Text -match 'Marked safe: Wi-Fi') $run.Text
 $run = Invoke-Tool 'wificheck' @('--ignore', '1')
 Assert 'ignore replaces the earlier mark' ($run.Code -eq 0 -and [IO.File]::ReadAllText((Join-Path $stateDir 'marked.txt')) -eq "ignored`t$row`r`n") $run.Text
+$name = '02-00-00-00-00-01/finding.wifiOpen'
+$run = Invoke-Tool 'wificheck' @('--unmark', $name)
+Assert 'unmark by name' ($run.Code -eq 0 -and -not [IO.File]::ReadAllText((Join-Path $stateDir 'marked.txt'))) $run.Text
+$run = Invoke-Tool 'wificheck' @('--ignore', $name)
+Assert 'mark by name' ($run.Code -eq 0 -and $run.Text -match 'Ignored: Wi-Fi') $run.Text
 $run = Invoke-Tool 'wificheck' '--marked'
 Assert 'list marks' ($run.Code -eq 0 -and $run.Text.Contains('1. Wi-Fi: open, with no password [ignored]')) $run.Text
 $run = Invoke-Tool 'wificheck' @('--unmark', '2')

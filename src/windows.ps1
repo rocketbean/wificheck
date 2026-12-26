@@ -53,7 +53,7 @@ function Update-UserPath([string]$Entry, [bool]$Add) {
 function Get-ShortcutPaths {
     foreach ($place in 'Desktop', 'Programs') {
         $folder = [Environment]::GetFolderPath($place)
-        if ($folder) { Join-Path $folder 'WiFi Check.lnk' }
+        if ($folder) { Join-Path $folder 'WifiCheck terminal.lnk' }
     }
 }
 
@@ -79,11 +79,14 @@ function Show-MissingParts($Parts) {
     foreach ($part in $Parts) { Write-Host "    - $part" }
 }
 
-$InstallDir = Join-Path $env:LOCALAPPDATA 'Programs\WiFiCheck'
+$InstallDir = Join-Path $env:LOCALAPPDATA 'Programs\wificheck-terminal'
 $Target = Join-Path $InstallDir 'wificheck.cmd'
-$FirstArg, $SecondArg = @(([string]$env:WIFICHECK_DNS).Split(' ') | Where-Object { $_ }) + '', ''
+$Json = $false
+$Arguments = @(([string]$env:WIFICHECK_DNS).Split(' ') | Where-Object { $_ })
+$FirstArg = [string]$Arguments[0]
+$SecondArg = [string]$Arguments[1]
 
-$StateDir = Join-Path $env:LOCALAPPDATA 'WiFiCheck'
+$StateDir = Join-Path $env:LOCALAPPDATA 'wificheck-data'
 $StateFile = Join-Path $StateDir 'networks.txt'   # one line per router: hardware address, tab, DNS servers
 $LastFile = Join-Path $StateDir 'last.txt'        # what the last check offered to mark: router, finding, details, text
 $MarkedFile = Join-Path $StateDir 'marked.txt'    # what the user marked: safe or ignored, then the same four columns
@@ -97,9 +100,14 @@ function Read-Rows([string]$Path, [int]$Columns) {
     if (-not (Test-Path -LiteralPath $Path)) { return }
     foreach ($line in [IO.File]::ReadAllLines($Path)) { if ($line.Split("`t").Count -eq $Columns) { $line } }
 }
-function Get-RowNumber([string]$Text, [int]$Count) {   # 0 when it isn't the number of a row
+function Get-RowNumber([string]$Text, [string[]]$Rows) {   # 0 when there's no such row
+    # router/finding, which the app uses because numbers change with every check
+    for ($n = 0; $n -lt $Rows.Count; $n++) {
+        $part = $Rows[$n].Split("`t")
+        if ("$($part[0])/$($part[1])" -eq $Text) { return $n + 1 }
+    }
     $number = 0
-    if ([int]::TryParse($Text, [ref]$number) -and $number -ge 1 -and $number -le $Count) { return $number }
+    if ([int]::TryParse($Text, [ref]$number) -and $number -ge 1 -and $number -le $Rows.Count) { return $number }
     return 0
 }
 function Save-Marks([string[]]$Rows) {
@@ -110,7 +118,7 @@ function Save-Marks([string[]]$Rows) {
 }
 if ($FirstArg -in '--safe', '--ignore') {
     $rows = @(Read-Rows $LastFile 4)
-    $number = Get-RowNumber $SecondArg $rows.Count
+    $number = Get-RowNumber $SecondArg $rows
     if (-not $number) { Say 'mark.noItem'; exit 1 }
     $router, $finding, $details, $text = $rows[$number - 1].Split("`t")
     # Replace an earlier mark for the same item
@@ -137,8 +145,11 @@ if ($FirstArg -eq '--marked') {
 if ($FirstArg -eq '--unmark') {
     $rows = @(Read-Rows $MarkedFile 5)
     if ($SecondArg -eq 'all') { $rows = @() }
+    elseif ($SecondArg -like '*/finding.*') {   # router/finding, from the app
+        $rows = @($rows | Where-Object { $part = $_.Split("`t"); "$($part[1])/$($part[2])" -ne $SecondArg })
+    }
     else {
-        $number = Get-RowNumber $SecondArg $rows.Count
+        $number = Get-RowNumber $SecondArg $rows
         if (-not $number) { Say 'mark.noMark' @{ command = 'wificheck --marked' }; exit 1 }
         $rows = @(for ($n = 0; $n -lt $rows.Count; $n++) { if ($n -ne $number - 1) { $rows[$n] } })
     }
@@ -163,10 +174,10 @@ if ($FirstArg -eq '--about') {
     }
     exit 0
 }
-if ($FirstArg.StartsWith('-') -and $FirstArg -notin '--install', '--uninstall', '--home') {
+if ($FirstArg.StartsWith('-') -and $FirstArg -notin '--install', '--uninstall', '--home', '--json') {
     foreach ($line in @('wificheck', 'help.check'), @('wificheck --home', 'help.home'), @('wificheck --safe 1', 'help.safe'),
         @('wificheck --ignore 1', 'help.ignore'), @('wificheck --marked', 'help.marked'), @('wificheck --unmark 1', 'help.unmark'),
-        @('wificheck --forget', 'help.forget'),
+        @('wificheck --forget', 'help.forget'), @('wificheck --json', 'help.json'),
         @('wificheck --install', 'help.install'), @('wificheck --uninstall', 'help.uninstall'), @('wificheck --version', 'help.version'),
         @('wificheck --about', 'help.about')) {
         Write-Host ('{0,-22} {1}' -f $line[0], (t $line[1]))
@@ -782,7 +793,7 @@ function Invoke-Check {
                     Add-Fact 'label.previousDns' ($known -join ' ')
                     Add-Caution 'label.dnsSettings' 'finding.dnsChanged'
                     Add-Detail 'finding.dnsChanged' ($added -join ' ')
-                    Add-Advice 'advice.dnsChanged' @{ command = 'wificheck --forget' }
+                    if ($Json) { Add-Advice 'advice.dnsChangedApp' } else { Add-Advice 'advice.dnsChanged' @{ command = 'wificheck --forget' } }
                     Add-Meaning 'meaning.dnsChanged'
                     foreach ($s in $added) { Add-Suspect $s }
                 } else { Add-Check 'ok' 'label.dnsSettings' 'finding.dnsSame' }
@@ -797,6 +808,28 @@ function Invoke-Check {
 }
 
 if ($FirstArg -eq '--home') { exit (Invoke-HomeScan) }
+if ($FirstArg -eq '--json') {
+    $Json = $true
+    function Write-Host { }   # hides the normal text, so only the JSON is printed
+}
+function Write-Json([string]$Result, [string]$Reason) {
+    $text = ConvertTo-Json -Compress -Depth 4 ([ordered]@{
+        version = '@VERSION@'
+        result = $Result
+        reason = $Reason
+        router = [string]$Report.Router
+        checks = @($Report.Checks | ForEach-Object {
+            [ordered]@{ status = $_.Status; finding = $_.Finding; label = $_.Label; text = $_.Plain; tag = [string]$_.Tag; id = [string]$_.Id }
+        })
+        facts = @($Report.Facts | ForEach-Object { [ordered]@{ label = $_.Label; text = $_.Text } })
+        advice = @($Report.Notes)
+        meanings = @($Report.Meanings)
+        tip = $Report.Tip
+        suspects = @($Report.Suspects)
+    })
+    # The console can change other characters, so they're written as \uXXXX
+    [Console]::Out.WriteLine([regex]::Replace($text, '[^\x20-\x7e]', { param($m) '\u{0:x4}' -f [int][char]$m.Value }))
+}
 
 Write-Host ''
 Say 'start.checkingWindows'
@@ -805,6 +838,7 @@ if ($missing.Count) {
     Show-Banner (t 'result.notChecked') 'Yellow' 'Black'
     Say 'result.notCheckedAdvice'
     Show-MissingParts $missing
+    if ($Json) { Write-Json 'unknown' 'tools' }
     exit 3
 }
 $portal = 'offline'
@@ -822,12 +856,16 @@ foreach ($line in @(Read-Rows $MarkedFile 5)) {
 }
 $unmarked = @()
 foreach ($check in $Report.Checks) {
+    $check.Plain = $check.Text
     if ($check.Status -ne 'caution') { continue }
     $details = ((@($Report.Details[$check.Finding] | Where-Object { $_ } | Sort-Object -Unique) -join ' ') -replace '\p{Cc}').Trim()
     if (-not $details) { $details = '-' }
     $item = "$($Report.Router)`t$($check.Finding)`t$details"
-    $tag = if ($Report.Router) { $marks[$item] }
-    if ($tag) { $check.Text += "  [$(if ($tag -eq 'safe') { t 'mark.safe' } else { t 'mark.ignored' })]" }
+    if ($Report.Router) {
+        $check.Id = "$($Report.Router)/$($check.Finding)"
+        $check.Tag = $marks[$item]
+    }
+    if ($check.Tag) { $check.Text += "  [$(if ($check.Tag -eq 'safe') { t 'mark.safe' } else { t 'mark.ignored' })]" }
     else { $unmarked += "$item`t$("$($check.Label): $($check.Text)" -replace '\p{Cc}')" }
 }
 
@@ -912,4 +950,5 @@ if ($Report.Suspects.Count) {   # only links, so wificheck itself never contacts
 }
 Write-Host ''
 Write-Host (t 'result.limit') -ForegroundColor DarkGray
+if ($Json) { Write-Json @('ok', 'caution', 'danger', 'unknown')[$rc] $(if ($rc -eq 3) { $portal }) }
 exit $rc
