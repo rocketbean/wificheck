@@ -38,14 +38,15 @@ npm run build -- --out ~/Desktop/wificheck
 
 ## Change the code
 
-1. Fork the repository and create a branch.
+1. Fork the repository and create a [branch](#branches).
 2. Edit the files in `src`. The files in `dist` are generated, so changes there are lost.
    - `src/windows.ps1` is the Windows part.
    - `src/unix.sh` is the Mac and Linux part.
    - `src/launcher.cmd` starts the Windows part.
 3. Run the tests: `npm test` on Mac or Linux, or `npm run test:windows` on Windows. The Windows test
    installs WiFi Check and removes it again.
-4. Open a pull request. GitHub runs the tests on all three systems.
+4. Open a pull request with a [clear title](#commits-and-pull-request-titles). GitHub runs the tests on
+   all three systems.
 
 ### Things to know
 
@@ -65,12 +66,61 @@ npm run build -- --out ~/Desktop/wificheck
 The list is in `src/windows.ps1`, `src/unix.sh` and `python/wifi_check.py`. In the pull request, say
 when you saw the address and what it did. Addresses change owners, so old entries can become wrong.
 
+## Branches
+
+`main` should always be ready to release. Every change, including the maintainers' own, goes through a
+short-lived branch and a pull request. There are no long-lived development or release branches.
+
+Name the branch after the kind of change:
+
+| Branch | For |
+|---|---|
+| `feat/captive-portal-check` | A new feature or check |
+| `fix/windows-exit-code` | A bug fix |
+| `docs/faq` | Documentation |
+| `chore/update-actions` | Builds, tests and upkeep |
+
+## Commits and pull request titles
+
+Pull requests are squashed into one commit when they're merged, and the pull request title becomes the
+commit message. The title must follow [Conventional Commits](https://www.conventionalcommits.org):
+
+```text
+feat: warn when the network blocks HTTPS
+fix(windows): return the right exit code after an uninstall
+feat!: rename --home to --router
+```
+
+- The types are `feat`, `fix`, `docs`, `test`, `refactor`, `build`, `ci` and `chore`.
+- The part in brackets is optional, and says which area changed.
+- `!` marks a change that breaks something people rely on, such as a command or an exit code.
+
+GitHub checks the title. Commits inside your branch can be worded however you like.
+
+If people using wificheck will notice the change, add a line under **Unreleased** in `CHANGELOG.md`.
+
+## Versions
+
+Versions follow [Semantic Versioning](https://semver.org), and each release has a tag such as `v0.1.0`.
+
+| Change | From 1.0.0 | Before 1.0.0 |
+|---|---|---|
+| Breaks a command, exit code or file location | 1.4.2 to 2.0.0 | 0.4.2 to 0.5.0 |
+| New feature or check | 1.4.2 to 1.5.0 | 0.4.2 to 0.5.0 |
+| Bug fix | 1.4.2 to 1.4.3 | 0.4.2 to 0.4.3 |
+
+Published versions and their tags never change. If one has a problem, release a new version.
+
 ## Releasing
 
 For maintainers:
 
-1. Raise `version` in `package.json`, update `CHANGELOG.md`, and push both to `main`.
-2. On GitHub, open **Actions > Release** and select **Run workflow**. It runs the tests, builds the
-   files and attaches them to a draft release.
-3. Read the draft on the Releases page, add what changed, and publish it.
+1. On a branch such as `chore/release-0.2.0`, set the new `version` in `package.json`. In
+   `CHANGELOG.md`, move the **Unreleased** lines under a heading such as `## 0.2.0 - 2027-01-31`.
+2. Open a pull request titled `chore: release 0.2.0` and merge it.
+3. On GitHub, open **Actions > Release** and select **Run workflow**. It runs the tests, builds the
+   files, and makes a draft release with that version's changelog as the notes.
+4. Read the draft on the Releases page and publish it. Publishing creates the tag.
 
+If you run the workflow again before publishing, it replaces the draft, including any edits you made
+to the notes on GitHub.
