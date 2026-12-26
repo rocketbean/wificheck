@@ -35,6 +35,10 @@ What to do
   3. Tell IT and send them a photo of this window.
   4. If you clicked past a security warning here, tell IT that too.
 
+What this could mean
+  - Some websites lead to the wrong server here. Whoever runs it could
+    show you fake sign-in pages.
+
 Checks
   ✗ Websites          some lead to a server that isn't real
 ```
@@ -50,6 +54,7 @@ In the terminal the result is a green, yellow or red bar. Terminals that can't s
 - Tests whether the network sends you to the real websites or to fake ones
 - Looks for signs that someone is reading, changing or redirecting your traffic
 - Tells you in plain words whether to use the Wi-Fi, and what to do if you shouldn't
+- Explains what a problem could mean, and gives you a link to look up who owns a suspicious address
 - Remembers each network's DNS servers, and warns you if they change
 - With `--home`, looks for risky features on your own router and lists the devices connected to it
 
@@ -152,6 +157,11 @@ Yes, if you want to check the Wi-Fi itself. With a VPN on, much of the result de
 It isn't signed, because signing certificates cost money. You can read the code, or
 [build it yourself](CONTRIBUTING.md#build).
 
+### Can it tell me where an attacker is?
+
+No. The lookup link shows which company registered the address, often a hosting company that rents out
+servers. The person behind the attack may be somewhere else.
+
 ### Does it send my data anywhere?
 
 No. [Privacy](#privacy) lists everything it contacts.
@@ -184,6 +194,10 @@ There are no reports, analytics or accounts. A check contacts:
 
 It saves one small file on your computer with each router's hardware address and DNS servers.
 `wificheck --forget` deletes it.
+
+If it finds a suspicious address, it shows a link to [ARIN](https://www.arin.net), one of the official
+internet address registries. wificheck never contacts ARIN itself. If you open the link, ARIN sees your
+IP address and the one you look up.
 
 ## How it works
 

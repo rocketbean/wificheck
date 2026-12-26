@@ -62,6 +62,8 @@ npm run build -- --out ~/Desktop/wificheck
   `check ok label.router finding.routerOk`. The build stops if a key is missing or unused.
 - Write messages for someone who has never heard of DNS. Technical details belong under
   "Details for IT".
+- Say what an attacker *could* do, and don't claim it happened. Add an explanation under `meaning` in
+  `locales/en.json` for each new problem.
 - Prefer CAUTION when a sign can have a normal cause. DO NOT USE is for strong evidence of tampering.
 
 ### Translate

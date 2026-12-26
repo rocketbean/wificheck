@@ -144,6 +144,20 @@
     "firewallMac": "Your Mac's firewall is off. Turn it on in System Settings > Network > Firewall.",
     "firewallWindows": "Windows firewall is off. Turn it on in Windows Security > Firewall & network protection, unless your antivirus has its own firewall."
   },
+  "meaning": {
+    "title": "What this could mean",
+    "dnsMalicious": "This network looks up website addresses through a server known for sending people to fake sites. Whoever runs it could see which sites you visit.",
+    "sitesWrong": "Some websites lead to the wrong server here. Whoever runs it could show you fake sign-in pages.",
+    "pagesInsecure": "Some websites aren't switching to their secure version here. Someone could read or change what you see and type on those pages.",
+    "trafficInspected": "Whoever runs the inspection could read what you send, including passwords. On a work computer, that's usually the company's own security.",
+    "router": "Your traffic could be passing through someone else's device. They could see which sites you visit, and read anything on pages that aren't secure.",
+    "dnsChanged": "If nobody you trust changed this, someone could have altered the router to send you to fake websites.",
+    "notStolen": "This doesn't mean your accounts were stolen. The risk is higher if you typed a password here, especially after clicking past a security warning. If you did, change that password using another connection."
+  },
+  "lookup": {
+    "title": "Who owns these addresses?",
+    "help": "To find out, open a link on another connection, such as your phone's hotspot. It opens an official address registry, which will see your IP address and the one you look up. It shows the company that registered the address. That company may not be behind this, and may be in another country."
+  },
   "result": {
     "ok": "OK - NO PROBLEMS FOUND",
     "okAdvice": "You can use this Wi-Fi. Never click past a security warning, on any Wi-Fi.",

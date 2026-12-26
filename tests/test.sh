@@ -163,12 +163,16 @@ case "$output" in "wificheck $VERSION"*"Nikko Mesina"*github.com/rocketbean*) pa
 
 expect "first visit"             ""         0 "OK - NO PROBLEMS FOUND" "first visit"
 expect "second visit"            ""         0 "OK - NO PROBLEMS FOUND" "same as last time"
-expect "wrong certificate"       badcert    2 "DO NOT USE THIS WI-FI" "github.com -> 203.0.113.5"
-expect "known fake server"       knownbad   2 "DO NOT USE THIS WI-FI" "147.45.69.3 (known)"
+case "$output" in
+  *"could mean"*|*arin.net*) fail "a clean result has no explanations or links" "$output" ;;
+  *) pass "a clean result has no explanations or links" ;;
+esac
+expect "wrong certificate"       badcert    2 "DO NOT USE THIS WI-FI" "github.com -> 203.0.113.5" "What this could mean" "doesn't mean your accounts were stolen" "arin.net/rdap/?query=203.0.113.5"
+expect "known fake server"       knownbad   2 "DO NOT USE THIS WI-FI" "147.45.69.3 (known)" "fake sign-in pages" "arin.net/rdap/?query=147.45.69.3"
 expect "two insecure sites"      downgrade2 2 "DO NOT USE THIS WI-FI" "several sites are kept on insecure pages"
 expect "one insecure site"       downgrade1 1 "CAUTION" "one site stayed on an insecure page"
 expect "traffic inspected"       inspected  1 "CAUTION" "inspected by Office Filter"
-expect "second device as router" twin       1 "CAUTION" "same address as 192.168.1.77"
+expect "second device as router" twin       1 "CAUTION" "same address as 192.168.1.77" "someone else's device"
 expect "made-up DNS answers"     madeup     1 "CAUTION" "made up for sites that don't exist"
 expect "private addresses"       private    1 "CAUTION" "some point to a private address"
 expect "open Wi-Fi"              open       1 "CAUTION" "open, with no password"
@@ -177,7 +181,9 @@ expect "offline"                 offline    3 "COULD NOT CHECK" "Make sure you'r
 expect "dig missing"             nodig      0 "PARTLY CHECKED" "not tested one by one"
 
 printf '%s\t198.51.100.1\n' "$ROUTER_MAC" > "$STATE"
-expect "DNS changed"             ""         1 "CAUTION" "changed since last time" "198.51.100.1"
+expect "DNS changed"             ""         1 "CAUTION" "changed since last time" "198.51.100.1" "nobody you trust changed this"
+expect "private addresses get no link" private 1 "CAUTION"
+case "$output" in *"query=10.0.0.9"*|*"query=192.168"*) fail "a private address got a link" "$output" ;; esac
 bash "$WORK/wificheck" --forget >/dev/null
 if [ ! -e "$STATE" ]; then pass "--forget"; else fail "--forget left $STATE"; fi
 
