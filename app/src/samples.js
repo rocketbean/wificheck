@@ -33,15 +33,28 @@ const results = {
   login: { ...base, result: 'unknown', reason: 'login', checks: good.slice(3) },
 };
 
-export function sampleState() {
-  const name = new URLSearchParams(location.search).get('state') ?? 'ok';
-  return {
-    checking: name === 'checking',
-    result: results[name] ?? null,
-    checkedAt: Date.now() - 120000,
-    problem: '',
-    settings: { auto: true },
-    openAtLogin: false,
-    canOpenWifiSettings: true,
-  };
+const name = new URLSearchParams(location.search).get('state') ?? 'ok';
+const state = {
+  checking: name === 'checking',
+  result: results[name] ?? null,
+  checkedAt: Date.now() - 120000,
+  problem: '',
+  settings: { auto: true },
+  openAtLogin: false,
+  canOpenWifiSettings: true,
+};
+let show = () => {};
+export function onSampleState(handler) { show = () => handler(structuredClone(state)); }
+
+export async function answer(command, values) {
+  if (command === 'get_state') return structuredClone(state);
+  if (command === 'set_auto') state.settings.auto = values.on;
+  if (command === 'set_open_at_login') state.openAtLogin = values.on;
+  if (command === 'mark') state.result.checks.find((item) => item.id === values.id).tag = values.tag;
+  if (command === 'check_now') {
+    state.checking = true;
+    setTimeout(() => Object.assign(state, { checking: false, result: results[name] ?? results.ok, checkedAt: Date.now() }) && show(), 3000);
+  }
+  show();
+  return null;
 }

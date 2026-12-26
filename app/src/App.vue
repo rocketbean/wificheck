@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { onState, send } from './backend.js';
 import Icon from './Icon.vue';
@@ -10,6 +10,7 @@ import { language } from './i18n.js';
 const { t } = useI18n();
 const state = ref({ checking: false, result: null, checkedAt: 0, problem: '', settings: { auto: false }, openAtLogin: false });
 const showSettings = ref(false);
+const settingsButton = ref(null);
 const error = ref('');
 const copied = ref(false);
 const now = ref(Date.now());
@@ -19,11 +20,11 @@ const cautions = computed(() => result.value?.checks.filter((check) => check.sta
 
 // What the top of the panel says: color, icon, title and note
 const view = computed(() => {
-  if (state.value.checking) return { color: 'plain', icon: 'busy', title: t('app.checking'), note: t('app.checkingTime') };
+  if (state.value.checking) return { color: 'plain', icon: 'scan', title: t('app.checking'), note: t('app.checkingTime') };
   if (state.value.problem) return { color: 'plain', icon: 'question', title: t('app.failed'), note: t('app.failedNote') };
   if (!result.value) return { color: 'plain', icon: 'shield', title: t('app.new'), note: t('app.newNote') };
   switch (result.value.result) {
-    case 'ok': return { color: 'ok', icon: 'check', title: t('app.ok'), note: t('app.okNote') };
+    case 'ok': return { color: 'ok', icon: 'safe', title: t('app.ok'), note: t('app.okNote') };
     case 'partly': return { color: 'caution', icon: 'warning', title: t('app.partly'), note: t('app.partlyNote') };
     case 'danger': return { color: 'danger', icon: 'stop', title: t('app.danger'), note: t('app.dangerNote') };
     case 'caution': {
@@ -55,6 +56,9 @@ const otherChecks = computed(() => {
     .sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
 });
 
+// The main tests, listed before there's a result to show
+const tests = ['label.websites', 'label.secureTraffic', 'label.securePages', 'label.router', 'label.dnsSettings', 'label.wifi'];
+
 const checkedText = computed(() => {
   const minutes = Math.floor((now.value - state.value.checkedAt) / 60000);
   if (minutes < 1) return t('app.checkedNow');
@@ -84,6 +88,12 @@ async function copyDetails() {
   } catch (problem) { error.value = String(problem); }
 }
 
+async function closeSettings() {
+  showSettings.value = false;
+  await nextTick();
+  settingsButton.value.focus();
+}
+
 let clock;
 onMounted(async () => {
   onState((next) => { state.value = next; now.value = Date.now(); });
@@ -105,86 +115,98 @@ onUnmounted(() => clearInterval(clock));
 </script>
 
 <template>
-  <Settings v-if="showSettings" :state="state" :error="error" @back="showSettings = false" @run="run" />
-  <main v-else class="panel" :class="view.color">
+  <main class="panel" :class="[view.color, { checking: state.checking, behind: showSettings }]" :inert="showSettings">
     <header>
       <div class="bar">
         <span>WifiCheck</span>
-        <button class="icon-button" :aria-label="t('app.settings')" :title="t('app.settings')" @click="showSettings = true"><Icon name="sliders" /></button>
+        <button ref="settingsButton" class="icon-button" :aria-label="t('app.settings')" :title="t('app.settings')" @click="showSettings = true"><Icon name="sliders" /></button>
       </div>
       <div class="answer" role="status">
-        <Icon :name="view.icon" :size="42" />
-        <div>
+        <div class="mark">
+          <i v-for="ring in 3" :key="ring" class="ring" aria-hidden="true"></i>
+          <Icon :key="view.icon" :name="view.icon" :size="56" />
+        </div>
+        <div :key="view.title" class="words">
           <h1>{{ view.title }}</h1>
           <p>{{ view.note }}</p>
         </div>
       </div>
     </header>
 
-    <div class="body">
+    <div :key="state.checking ? 'checking' : state.checkedAt" class="body">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <p v-if="state.checking" class="quiet">{{ t('app.wait') }}</p>
-      <p v-else-if="state.problem" class="quiet">{{ state.problem }}</p>
-      <p v-else-if="!result" class="quiet">{{ t('app.newHelp') }}</p>
+      <p v-if="!state.checking && state.problem">{{ state.problem }}</p>
+      <template v-else-if="state.checking || !result">
+        <p>{{ t(state.checking ? 'app.wait' : 'app.newHelp') }}</p>
+        <ul class="group tests">
+          <li v-for="(label, index) in tests" :key="label" :style="{ '--row': index }"><i aria-hidden="true"></i>{{ t(label) }}</li>
+        </ul>
+      </template>
 
       <template v-else>
-        <section v-for="check in cautions" :key="check.finding" class="item">
-          <h2>{{ check.label }}: {{ check.text }}</h2>
-          <div v-if="check.tag" class="actions">
-            <span class="tag">{{ t(check.tag === 'safe' ? 'mark.safe' : 'mark.ignored') }}</span>
-            <button class="link" @click="run('mark', { id: check.id, tag: '' })">{{ t('app.undo') }}</button>
-          </div>
-          <div v-else-if="check.id && result.result === 'caution'" class="actions">
-            <button class="small" @click="run('mark', { id: check.id, tag: 'safe' })">{{ t('app.markSafe') }}</button>
-            <button class="small" @click="run('mark', { id: check.id, tag: 'ignored' })">{{ t('app.ignore') }}</button>
-          </div>
-        </section>
-        <p v-if="cautions.length && result.result === 'caution'" class="quiet">{{ t('app.staysSilent') }}</p>
+        <div v-if="cautions.length" class="group">
+          <section v-for="check in cautions" :key="check.finding">
+            <h2>{{ check.label }}: {{ check.text }}</h2>
+            <div v-if="check.tag" key="marked" class="actions">
+              <span class="tag"><Icon name="tick" :size="14" />{{ t(check.tag === 'safe' ? 'mark.safe' : 'mark.ignored') }}</span>
+              <button class="link" @click="run('mark', { id: check.id, tag: '' })">{{ t('app.undo') }}</button>
+            </div>
+            <div v-else-if="check.id && result.result === 'caution'" key="unmarked" class="actions">
+              <button class="small" @click="run('mark', { id: check.id, tag: 'safe' })">{{ t('app.markSafe') }}</button>
+              <button class="small" @click="run('mark', { id: check.id, tag: 'ignored' })">{{ t('app.ignore') }}</button>
+            </div>
+          </section>
+          <p v-if="result.result === 'caution'" class="quiet">{{ t('app.staysSilent') }}</p>
+        </div>
 
-        <section v-if="steps.length">
-          <h2>{{ t('result.whatToDo') }}</h2>
-          <ol><li v-for="step in steps" :key="step">{{ step }}</li></ol>
-        </section>
-        <section v-else-if="result.advice.length">
-          <h2>{{ t('result.whatToDo') }}</h2>
-          <p v-for="text in result.advice" :key="text">{{ text }}</p>
-        </section>
+        <div v-if="steps.length || result.advice.length || result.meanings.length" class="group">
+          <section v-if="steps.length">
+            <h2>{{ t('result.whatToDo') }}</h2>
+            <ol><li v-for="step in steps" :key="step">{{ step }}</li></ol>
+          </section>
+          <section v-else-if="result.advice.length">
+            <h2>{{ t('result.whatToDo') }}</h2>
+            <p v-for="text in result.advice" :key="text">{{ text }}</p>
+          </section>
+          <section v-if="result.meanings.length">
+            <h2>{{ t('meaning.title') }}</h2>
+            <p v-for="text in result.meanings" :key="text">{{ text }}</p>
+          </section>
+        </div>
 
-        <section v-if="result.meanings.length">
-          <h2>{{ t('meaning.title') }}</h2>
-          <p v-for="text in result.meanings" :key="text">{{ text }}</p>
-        </section>
-
-        <ul class="checks">
-          <li v-for="check in otherChecks" :key="check.finding">
-            <Icon :name="{ ok: 'check', danger: 'stop' }[check.status] ?? 'info'" :size="18" :class="check.status" />
+        <ul v-if="otherChecks.length" class="group checks">
+          <li v-for="(check, index) in otherChecks" :key="check.finding" :style="{ '--row': Math.min(index, 7) }">
+            <Icon :name="{ ok: 'check', danger: 'stop' }[check.status] ?? 'info'" :size="20" :class="check.status" />
             <span><b>{{ check.label }}</b> {{ check.text }}</span>
           </li>
         </ul>
 
-        <section v-if="result.tip" class="tip"><h2>{{ t('result.tip') }}</h2><p>{{ result.tip }}</p></section>
+        <section v-if="result.tip"><h2>{{ t('result.tip') }}</h2><p>{{ result.tip }}</p></section>
 
         <details>
-          <summary>{{ t('result.details') }}</summary>
-          <dl><template v-for="(fact, index) in result.facts" :key="index"><dt>{{ fact.label }}</dt><dd>{{ fact.text }}</dd></template></dl>
-          <button class="link" @click="copyDetails">{{ t(copied ? 'app.copied' : 'app.copyDetails') }}</button>
-          <template v-if="result.suspects.length">
-            <p class="quiet">{{ t('lookup.help') }}</p>
-            <button v-for="address in result.suspects" :key="address" class="link" @click="run('look_up', { address })">{{ t('app.whoOwns', { address }) }}</button>
-          </template>
+          <summary>{{ t('result.details') }}<Icon name="down" :size="16" /></summary>
+          <div class="inside">
+            <dl><template v-for="(fact, index) in result.facts" :key="index"><dt>{{ fact.label }}</dt><dd>{{ fact.text }}</dd></template></dl>
+            <button class="link" @click="copyDetails"><Icon v-if="copied" name="tick" :size="14" />{{ t(copied ? 'app.copied' : 'app.copyDetails') }}</button>
+            <template v-if="result.suspects.length">
+              <p class="quiet">{{ t('lookup.help') }}</p>
+              <button v-for="address in result.suspects" :key="address" class="link" @click="run('look_up', { address })">{{ t('app.whoOwns', { address }) }}</button>
+            </template>
+          </div>
         </details>
         <p class="quiet">{{ checkedText }}. {{ t('app.neverClickPast') }}</p>
       </template>
     </div>
 
-    <div class="buttons">
+    <footer>
       <button v-if="result?.result === 'danger' && !state.checking && state.canOpenWifiSettings" class="main" @click="run('open_wifi_settings')">{{ t('app.wifiSettings') }}</button>
       <button :class="result?.result === 'danger' ? 'second' : 'main'" :disabled="state.checking" @click="run('check_now')">
         {{ t(state.checking ? 'app.checking' : state.result ? 'app.checkAgain' : 'app.checkNow') }}
       </button>
-    </div>
-    <footer>
       <Switch :label="t('app.auto')" :on="state.settings.auto" @change="(on) => run('set_auto', { on })" />
     </footer>
   </main>
+  <Transition name="slide" :duration="280">
+    <Settings v-if="showSettings" :state="state" :error="error" @back="closeSettings" @run="run" />
+  </Transition>
 </template>

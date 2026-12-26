@@ -1,4 +1,5 @@
 <script setup>
+import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import Icon from './Icon.vue';
 import Switch from './Switch.vue';
@@ -7,25 +8,29 @@ defineProps({ state: { type: Object, required: true }, error: { type: String, de
 const emit = defineEmits(['back', 'run']);
 const { t } = useI18n();
 const version = __VERSION__;
+const backButton = ref(null);
+onMounted(() => backButton.value.focus());
 </script>
 
 <template>
-  <main class="panel plain">
-    <header class="short">
+  <main class="panel settings" @keydown.esc="emit('back')">
+    <header>
       <div class="bar">
-        <button class="icon-button" :aria-label="t('app.back')" :title="t('app.back')" @click="emit('back')"><Icon name="back" /></button>
+        <button ref="backButton" class="icon-button" :aria-label="t('app.back')" :title="t('app.back')" @click="emit('back')"><Icon name="back" /></button>
         <h1>{{ t('app.settings') }}</h1>
       </div>
     </header>
     <div class="body">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <section>
-        <Switch :label="t('app.auto')" :on="state.settings.auto" @change="(on) => emit('run', 'set_auto', { on })" />
-        <p class="quiet">{{ t('app.autoHelp') }}</p>
-      </section>
-      <section>
-        <Switch :label="t('app.openAtLogin')" :on="state.openAtLogin" @change="(on) => emit('run', 'set_open_at_login', { on })" />
-      </section>
+      <div class="group">
+        <section>
+          <Switch :label="t('app.auto')" :on="state.settings.auto" @change="(on) => emit('run', 'set_auto', { on })" />
+          <p class="quiet">{{ t('app.autoHelp') }}</p>
+        </section>
+        <section>
+          <Switch :label="t('app.openAtLogin')" :on="state.openAtLogin" @change="(on) => emit('run', 'set_open_at_login', { on })" />
+        </section>
+      </div>
       <section class="about">
         <h2>{{ t('app.about') }}</h2>
         <p>WifiCheck {{ version }}<br>{{ t('about.tagline') }}</p>
@@ -36,6 +41,6 @@ const version = __VERSION__;
         </div>
       </section>
     </div>
-    <div class="buttons"><button class="second" @click="emit('run', 'quit')">{{ t('app.quit') }}</button></div>
+    <footer><button class="second" @click="emit('run', 'quit')">{{ t('app.quit') }}</button></footer>
   </main>
 </template>
