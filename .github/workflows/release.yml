@@ -26,12 +26,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Check that this version is new
+      - name: Check the version and its changelog
         run: |
           version=$(node -p "require('./package.json').version")
           echo "VERSION=$version" >> "$GITHUB_ENV"
-          if gh release view "v$version" >/dev/null 2>&1; then
-            echo "::error::v$version already has a release. Raise the version in package.json, or delete the old draft."
+          if [ "$(gh release view "v$version" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then
+            echo "::error::v$version is already published. Raise the version in package.json."
+            exit 1
+          fi
+          awk -v heading="## $version - " '
+            index($0, heading) == 1 {found = 1; next}
+            /^## / {found = 0}
+            found' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            echo "::error::CHANGELOG.md needs a section that starts with: ## $version - <date>"
             exit 1
           fi
 
@@ -44,7 +52,10 @@ jobs:
 
       - name: Create the draft
         run: |
-          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          cat >> "$RUNNER_TEMP/notes.md" <<'NOTES'
+
+          ### Downloads
+
           | Download | For |
           |---|---|
           | `wificheck-windows.zip` | Windows 10 and 11: unzip, then double-click the installer |
@@ -54,6 +65,8 @@ jobs:
           The files aren't signed, so your system may warn you about them. `SHA256SUMS.txt` lets you check that a download is complete and unchanged.
           NOTES
           cd "$RUNNER_TEMP/release/$VERSION"
+          # Only a draft can still exist here, since a published version stopped the run earlier
+          if gh release view "v$VERSION" >/dev/null 2>&1; then gh release delete "v$VERSION" --yes; fi
           gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "wificheck $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md" \
             wificheck-windows.zip wificheck-mac-linux.zip wificheck.cmd wificheck SHA256SUMS.txt
