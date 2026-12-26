@@ -3,7 +3,8 @@
 # Usage: xvfb-run dbus-run-session bash tests/app-linux.sh <folder with the .deb and .AppImage> <folder for screenshots>
 set -u
 SHOTS=$2
-DEB=$(realpath "$(find "$1" -name '*.deb')"); APPIMAGE=$(realpath "$(find "$1" -name '*.AppImage')")
+# The AppImage folder also has the tools that built it
+DEB=$(realpath "$(find "$1" -name 'WifiCheck_*.deb')"); APPIMAGE=$(realpath "$(find "$1" -name 'WifiCheck_*.AppImage')")
 SETTINGS="$HOME/.config/io.github.rocketbean.wificheck/settings.json"
 mkdir -p "$SHOTS" "${SETTINGS%/*}"
 fail() { echo "FAIL  $1"; scrot "$SHOTS/failed.png"; exit 1; }

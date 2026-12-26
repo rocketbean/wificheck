@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { basename, delimiter, join } from 'node:path';
 
 const SYSTEMS = {
   darwin: { bundles: 'dmg', files: { '.dmg': 'WifiCheck-app-mac.dmg' } },
@@ -50,7 +50,8 @@ export function buildApp(folder, out) {
 
   const built = readdirSync(bundle, { recursive: true });
   return Object.entries(system.files).map(([extension, name]) => {
-    const file = built.find((path) => path.endsWith(extension));
+    // The AppImage folder also has the tools that built it
+    const file = built.find((path) => basename(path).startsWith('WifiCheck_') && path.endsWith(extension));
     if (!file) throw new Error(`the app build made no ${extension} file`);
     copyFileSync(join(bundle, file), join(out, name));
     return name;
