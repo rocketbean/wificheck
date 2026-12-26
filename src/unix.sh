@@ -6,11 +6,56 @@ if [ -z "$WIFICHECK_BASH" ]; then
   WIFICHECK_BASH=1 exec bash "$0" "$@"
 fi
 
+# ---- Messages ----
+# @MESSAGES@ The build puts the text from locales/*.json here
+
+t() {  # message key, then placeholder names and values
+  local name="M_${1/./_}" text
+  text=${!name}; shift
+  while [ $# -gt 1 ]; do text=${text//"{$1}"/"$2"}; shift 2; done
+  printf '%s' "$text"
+}
+say() { t "$@"; echo; }
+
+# WIFICHECK_LANG wins over the system language. A message without a translation stays in English
+load_messages en
+system_lang="${LC_ALL:-${LC_MESSAGES:-$LANG}}"
+case "${LC_ALL:-${LC_CTYPE:-$LANG}}" in *UTF-8*|*utf-8*|*UTF8*|*utf8*) UTF8=1 ;; *) UTF8=0; system_lang="" ;; esac
+lang=$(printf '%s' "${WIFICHECK_LANG:-$system_lang}" | sed 's/[.@].*//' | tr 'A-Z_' 'a-z-')
+load_messages "${lang%%-*}"
+load_messages "$lang"
+
+columns() {  # sets COLUMNS_USED to the width of a text. In UTF-8, bytes 200-277 (octal) continue a character
+  local LC_ALL=C bare
+  bare=${1//[$'\200'-$'\277']/}
+  COLUMNS_USED=${#bare}
+}
+pad() {  # text, width
+  columns "$1"
+  local gap=$(($2 - COLUMNS_USED))
+  [ "$gap" -gt 0 ] || gap=0
+  printf '%s%*s' "$1" "$gap" ""
+}
+wrap() {  # text, lead for the first line, lead for the other lines
+  local line="" lead="$2" width word words
+  columns "${3-    }"; width=$((72 - COLUMNS_USED))
+  read -r -a words <<< "$1"
+  for word in "${words[@]}"; do
+    columns "$line$word"
+    if [ -n "$line" ] && [ "$COLUMNS_USED" -gt "$width" ]; then
+      printf '%s%s\n' "$lead" "${line% }"; line=""; lead="${3-    }"
+    fi
+    line="$line$word "
+  done
+  printf '%s%s\n' "$lead" "${line% }"
+}
+step() { wrap "$(t "$2")" "  $1. " "     "; }   # number, message key
+
 case "$(uname -s)" in
   Darwin|Linux) ;;
   MINGW*|MSYS*|CYGWIN*)
-    echo 'On Windows, please double-click the .cmd file instead.'; exit 3 ;;
-  *) echo "Sorry, this system isn't supported: $(uname -s)"; exit 3 ;;
+    say start.useCmdFile; exit 3 ;;
+  *) say start.unsupported system "$(uname -s)"; exit 3 ;;
 esac
 
 # ---- Tools the check needs (built in on Mac, sometimes missing on Linux) ----
@@ -40,43 +85,42 @@ install_command() {  # the command that adds the missing tools on this Linux
   done
   echo "$pre$add$packages"
 }
-check_tools() {  # returns 0 = nothing missing now, 1 = still missing, 2 = they chose not to
+check_tools() {  # message key for choice 2. Returns 0 = nothing missing now, 1 = still missing, 2 = they chose not to
   [ -z "$(missing_tools)" ] && return 0
   echo
   if [ "$(uname -s)" = "Darwin" ]; then
-    echo "Something that normally comes with your Mac is missing or blocked,"
-    echo "so WiFi Check can't fully work."
+    wrap "$(t missing.mac)" "" ""
     todo=""
   else
-    echo "This computer is missing a free tool that WiFi Check needs: $(echo $(missing_tools))"
+    wrap "$(t missing.linux tools "$(echo $(missing_tools))")" "" ""
     todo=$(install_command)
   fi
   if [ -n "$todo" ] && [ -t 0 ]; then
     echo
-    echo "  1 = Install the missing tool and continue"
-    echo "  2 = $1"
+    echo "  1 = $(t missing.installTool)"
+    echo "  2 = $(t "$1")"
     echo
-    echo "If you choose 1, Linux may ask for your computer password. That's normal"
-    echo "here, and nothing shows while you type it. If you're not sure, choose 2."
+    wrap "$(t missing.password)" "" ""
     while :; do
-      read -r -p "Type 1 or 2, then press Return: " answer || answer=2
+      read -r -p "$(t missing.choose) " answer || answer=2
       case "$answer" in 1) break ;; 2) return 2 ;; esac
     done
     if [ "$(id -u)" -eq 0 ]; then sh -c "$todo"
     elif command -v sudo >/dev/null 2>&1; then sudo sh -c "$todo"
     fi
     hash -r
-    if [ -z "$(missing_tools)" ]; then echo; echo "Done. The missing tool is installed."; return 0; fi
-    echo; echo "The missing tool couldn't be installed."
+    if [ -z "$(missing_tools)" ]; then echo; say missing.done; return 0; fi
+    echo; say missing.failed
   fi
   echo
-  echo "Please send this message to IT:"
-  echo "  WiFi Check needs these on my computer: $(echo $(missing_tools))"
-  [ -n "$todo" ] && echo "  Command to run as admin: $todo"
+  say missing.tellIt
+  echo "  $(t missing.needs) $(echo $(missing_tools))"
+  [ -n "$todo" ] && echo "  $(t missing.adminCommand command "$todo")"
   return 1
 }
 
 # ---- Install / uninstall (for this user only) ----
+# The marker shows which files are ours, so it stays the same in every language
 MARKER='Check WiFi - is this network safe to use?'
 PATH_NOTE='# Added by WiFi Check'
 PATH_LINE='export PATH="$HOME/.local/bin:$PATH"'
@@ -90,23 +134,23 @@ shell_file() {
     bash) if [ "$(uname -s)" = "Darwin" ]; then echo "$HOME/.bash_profile"; else echo "$HOME/.bashrc"; fi ;;
   esac
 }
-pause_end() { if [ -t 0 ] && [ -t 1 ]; then echo; read -r -p "Press Return to finish. " _; fi; }
-stop()      { echo "Not installed: $1"; pause_end; exit 1; }
+pause_end() { if [ -t 0 ] && [ -t 1 ]; then echo; read -r -p "$(t start.pressReturn) " _; fi; }
+stop()      { say install.failed reason "$(t "$1" path "$2")"; pause_end; exit 1; }
 is_ours()   { grep -qF "$MARKER" "$1" 2>/dev/null; }
 
 do_install() {
-  echo; echo "Installing WiFi Check..."
-  if [ -e "$BIN" ] && ! is_ours "$BIN"; then stop "a different 'wificheck' already exists at $BIN"; fi
+  echo; say install.start
+  if [ -e "$BIN" ] && ! is_ours "$BIN"; then stop install.otherFile "$BIN"; fi
   # Check first, so nothing is installed if they cancel
-  check_tools "Cancel. Don't install anything"
+  check_tools missing.cancelInstall
   case $? in
     0) ;;
-    2) echo; echo "Cancelled. Nothing was installed."; pause_end; exit 1 ;;
-    *) echo; echo "WiFi Check was not installed."; pause_end; exit 1 ;;
+    2) echo; say install.cancelled; pause_end; exit 1 ;;
+    *) echo; say install.notInstalled; pause_end; exit 1 ;;
   esac
-  mkdir -p "$HOME/.local/bin" || stop "couldn't create $HOME/.local/bin"
+  mkdir -p "$HOME/.local/bin" || stop install.cannotWrite "$HOME/.local/bin"
   # Write to a new file, then swap it in, so a failure never leaves half a script
-  { cat "$0" > "$BIN.new" && chmod 755 "$BIN.new" && mv -f "$BIN.new" "$BIN"; } || stop "couldn't write $BIN"
+  { cat "$0" > "$BIN.new" && chmod 755 "$BIN.new" && mv -f "$BIN.new" "$BIN"; } || stop install.cannotWrite "$BIN"
 
   icon_ok=1
   if [ -e "$ICON" ] && ! is_ours "$ICON"; then icon_ok=0
@@ -116,25 +160,25 @@ do_install() {
     { mkdir -p "${ICON%/*}" && printf '[Desktop Entry]\nType=Application\nName=WiFi Check\nComment=%s\nExec="%s"\nTerminal=true\nCategories=Network;\n' "$MARKER" "$BIN" > "$ICON"; } 2>/dev/null || icon_ok=0
   fi
 
-  path_ok=1; new=""
+  path_ok=1; open_terminal=install.terminal
   case ":$PATH:" in
     *":$HOME/.local/bin:"*) ;;
-    *) new=" NEW"; rc=$(shell_file)
+    *) open_terminal=install.newTerminal; rc=$(shell_file)
        if [ -z "$rc" ]; then path_ok=0
        elif ! grep -qF "$PATH_NOTE" "$rc" 2>/dev/null; then
          printf '\n%s\n%s\n' "$PATH_NOTE" "$PATH_LINE" >> "$rc" || path_ok=0
        fi ;;
   esac
 
-  echo; echo "Installed. To check a Wi-Fi:"
+  echo; say install.done
   if [ $icon_ok -eq 1 ]; then
-    if [ "$(uname -s)" = "Darwin" ]; then echo '  - double-click "WiFi Check" on your desktop'
-    else echo '  - open "WiFi Check" from your apps menu'; fi
+    if [ "$(uname -s)" = "Darwin" ]; then echo "  - $(t install.desktop)"
+    else echo "  - $(t install.appsMenu)"; fi
   fi
-  if [ $path_ok -eq 1 ]; then echo "  - or open a$new terminal window and type: wificheck"
-  else echo "  - or run: $BIN"; echo "    (add $HOME/.local/bin to your PATH to use the short name)"; fi
-  [ $icon_ok -eq 0 ] && echo "The icon could not be created."
-  echo; echo "To remove it later, type: wificheck --uninstall"
+  if [ $path_ok -eq 1 ]; then echo "  - $(t $open_terminal command wificheck)"
+  else echo "  - $(t install.runFile path "$BIN")"; echo "    $(t install.addToPath folder "$HOME/.local/bin")"; fi
+  [ $icon_ok -eq 0 ] && say install.noIcon
+  echo; say install.howToRemove command "wificheck --uninstall"
   pause_end; exit 0
 }
 
@@ -155,18 +199,33 @@ do_uninstall() {
   fi
   is_ours "$BIN" && rm -f "$BIN"
   echo
-  if is_ours "$BIN" || is_ours "$ICON"; then echo "Some files could not be removed: $BIN, $ICON"; exit 1; fi
-  echo "WiFi Check was removed."
+  if is_ours "$BIN" || is_ours "$ICON"; then say install.removeFailed items "$BIN, $ICON"; exit 1; fi
+  say install.removed
   exit 0
 }
 
+help_line() { printf '%-23s%s\n' "$1" "$(t "$2")"; }
 case "$1" in
   --install)   do_install ;;
   --uninstall) do_uninstall ;;
-  --forget)    forget; echo "Done. WiFi Check has forgotten the networks it remembered."; exit 0 ;;
+  --forget)    forget; say start.forgotten; exit 0 ;;
   --home)      ;;   # handled further down
   --version)   echo "wificheck @VERSION@"; exit 0 ;;
-  -*)          printf '%s\n' 'wificheck              check the network you are on' 'wificheck --home       look closer at a network you own (router and devices)' 'wificheck --forget     forget the networks it remembers' 'wificheck --install    install it for this user' 'wificheck --uninstall  remove WiFi Check' 'wificheck --version    show the version'; exit 0 ;;
+  --about)
+    echo "wificheck @VERSION@"; say about.tagline; echo
+    echo "  $(pad "$(t about.author)" 17) Nikko Mesina"
+    echo "  $(pad "GitHub" 17) https://github.com/rocketbean"
+    echo "  $(pad "$(t about.source)" 17) https://github.com/rocketbean/wificheck"
+    exit 0 ;;
+  -*)
+    help_line "wificheck" help.check
+    help_line "wificheck --home" help.home
+    help_line "wificheck --forget" help.forget
+    help_line "wificheck --install" help.install
+    help_line "wificheck --uninstall" help.uninstall
+    help_line "wificheck --version" help.version
+    help_line "wificheck --about" help.about
+    exit 0 ;;
   "")          case "${0##*/}" in Install*) do_install ;; esac ;;
 esac
 
@@ -176,7 +235,6 @@ www.apple.com github.com www.paypal.com www.facebook.com"
 HTTP_SITES="github.com www.paypal.com www.facebook.com login.microsoftonline.com"
 TRIES="1 2 3"   # some bad servers only lie part of the time
 
-case "${LC_ALL:-${LC_CTYPE:-$LANG}}" in *UTF-8*|*utf-8*|*UTF8*|*utf8*) UTF8=1 ;; *) UTF8=0 ;; esac
 export LC_ALL=C
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/wificheck.XXXXXX") || exit 3
 trap 'rm -rf "$TMP"' EXIT
@@ -201,28 +259,32 @@ if [ -t 1 ]; then
   fi
 fi
 
-check() {  # status, label, text
-  case "$NL$CHECKS" in *"$NL$1|$2|$3$NL"*) return ;; esac
-  CHECKS="$CHECKS$1|$2|$3$NL"
+check() {  # status, label key, finding key, then placeholder names and values
+  local status="$1" label row
+  label=$(t "$2"); shift 2
+  row="$status|$label|$(t "$@")"
+  case "$NL$CHECKS" in *"$NL$row$NL"*) return ;; esac
+  CHECKS="$CHECKS$row$NL"
 }
-fact()    { FACTS="$FACTS$(printf '  %-17s %s' "$1" "$2")$NL"; }
-caution() {  # label, text, what to do
+fact()    { FACTS="$FACTS  $(pad "$(t "$1")" 17) $2$NL"; }   # label key, text
+caution() {  # label key, finding key, then placeholder names and values
   [ "$LEVEL" -lt 1 ] && LEVEL=1
-  check caution "$1" "$2"
-  case "$NL$NOTES" in *"$NL$3$NL"*) ;; *) NOTES="$NOTES$3$NL" ;; esac
+  check caution "$@"
 }
-danger()  { LEVEL=2; check danger "$1" "$2"; }
+advise()  {  # advice key, then placeholder names and values
+  local note; note=$(t "$@")
+  case "$NL$NOTES" in *"$NL$note$NL"*) ;; *) NOTES="$NOTES$note$NL" ;; esac
+}
+danger()  { LEVEL=2; check danger "$@"; }
 
 show_row() {  # status, label, text
+  local label; label=$(pad "$2" 17)
   case "$1" in
-    ok)      printf '  %s%s%s %-17s %s\n' "$GREEN" "$MARK_OK" "$OFF" "$2" "$3" ;;
-    caution) printf '  %s%s %-17s %s%s\n' "$YELLOW" "$MARK_CAUTION" "$2" "$3" "$OFF" ;;
-    danger)  printf '  %s%s %-17s %s%s\n' "$RED" "$MARK_DANGER" "$2" "$3" "$OFF" ;;
-    info)    printf '  %s%s%s %-17s %s\n' "$GRAY" "$MARK_INFO" "$OFF" "$2" "$3" ;;
+    ok)      printf '  %s%s%s %s %s\n' "$GREEN" "$MARK_OK" "$OFF" "$label" "$3" ;;
+    caution) printf '  %s%s %s %s%s\n' "$YELLOW" "$MARK_CAUTION" "$label" "$3" "$OFF" ;;
+    danger)  printf '  %s%s %s %s%s\n' "$RED" "$MARK_DANGER" "$label" "$3" "$OFF" ;;
+    info)    printf '  %s%s%s %s %s\n' "$GRAY" "$MARK_INFO" "$OFF" "$label" "$3" ;;
   esac
-}
-wrap() {  # text, first-line lead of four characters
-  printf '%s\n' "$1" | fold -s -w 68 | sed "s/ *\$//; 1s/^/$2/; 2,\$s/^/    /"
 }
 have() {  # curl and dig are run, so a blocked one counts as missing
   case "$1" in
@@ -276,33 +338,33 @@ port_open() {  # tries to connect for up to 2 seconds, and sends nothing
 }
 home_scan() {
   router=$(router_ip)
-  echo; echo "Home network scan"; echo
+  echo; say home.title; echo
   if [ -z "$router" ] || ! is_private "$router"; then
-    echo "No home router was found. Connect to your own Wi-Fi, turn off any VPN,"
-    echo "then try again."; pause_end; exit 3
+    wrap "$(t home.noRouter)" "" ""; pause_end; exit 3
   fi
-  echo "This looks for risky features on the router ($router) and lists the devices"
-  echo "on the network. Only do this on a network you own or look after. At an office,"
-  echo "hotel or cafe it can break the rules or set off alarms."
+  wrap "$(t home.warning router "$router")" "" ""
   echo
-  read -r -p "Is this your own network? Type yes to continue: " answer
-  case "$answer" in yes|Yes|YES) ;; *) echo; echo "Stopped. Nothing was scanned."; pause_end; exit 3 ;; esac
+  yes=$(t home.yes)
+  read -r -p "$(t home.confirm yes "$yes"): " answer
+  case "$answer" in "$yes"|yes|Yes|YES) ;; *) echo; say home.stopped; pause_end; exit 3 ;; esac
 
-  echo; echo "Checking the router..."; risky=0
-  while IFS='|' read -r port name advice; do
+  echo; say home.checkingRouter; risky=0
+  while read -r port name advice; do
     if port_open "$router" "$port"; then
-      risky=$((risky + 1)); show_row caution "Port $port" "$name is on"; wrap "$advice" "    "
+      risky=$((risky + 1))
+      show_row caution "$(t home.port number "$port")" "$(t home.isOn feature "$(t "$name")")"
+      wrap "$(t "$advice")" "    "
     fi
   done <<'PORTS'
-21|FTP file sharing|Turn it off unless you use it. It sends passwords unprotected.
-22|SSH remote control|Turn it off unless you set it up yourself.
-23|Telnet remote control|Turn it off. It sends passwords unprotected and is often attacked.
-2323|Telnet remote control|Turn it off. It sends passwords unprotected and is often attacked.
-7547|Provider remote management (TR-069)|Some providers need this. Ask yours whether it's protected.
+21 home.ftp home.ftpAdvice
+22 home.ssh home.sshAdvice
+23 home.telnet home.telnetAdvice
+2323 home.telnet home.telnetAdvice
+7547 home.tr069 home.tr069Advice
 PORTS
-  [ "$risky" -eq 0 ] && show_row ok "Router" "none of the risky features it looks for are on"
+  [ "$risky" -eq 0 ] && show_row ok "$(t label.router)" "$(t home.nothingRisky)"
 
-  echo; echo "Looking for devices, about 5 seconds..."
+  echo; say home.searching
   base=${router%.*}; i=1
   while [ "$i" -le 254 ]; do
     ( echo > "/dev/udp/$base.$i/9" ) 2>/dev/null
@@ -314,16 +376,16 @@ PORTS
     label=""
     # The second hex digit shows a made-up "private" address, as phones use
     first=${mac%%:*}; [ ${#first} -eq 1 ] && first="0$first"
-    case "$first" in ?[26ae]) label="private address, often a phone or laptop" ;; esac
-    [ "$ip" = "$router" ] && label="your router"
+    case "$first" in ?[26ae]) label=$(t home.privateAddress) ;; esac
+    [ "$ip" = "$router" ] && label=$(t home.yourRouter)
     printf '  %-16s %-18s %s\n' "$ip" "$mac" "$label"
   done < "$TMP/devices"
-  echo; echo "Devices found: $(grep -c . "$TMP/devices"). This can include this computer. Sleeping devices may be missing."
+  echo; say home.found count "$(grep -c . "$TMP/devices")"
   echo
-  echo "What to do:"
-  [ "$risky" -gt 0 ] && echo "  - Turn off the features listed above in the router's settings, or ask your provider."
-  echo "  - Compare the list with your phones, computers, TVs and cameras."
-  echo "  - If something isn't yours, change the Wi-Fi password and reconnect your devices."
+  echo "$(t result.whatToDo):"
+  [ "$risky" -gt 0 ] && wrap "$(t home.turnOff)" "  - "
+  wrap "$(t home.compare)" "  - "
+  wrap "$(t home.notYours)" "  - "
   pause_end
   [ "$risky" -gt 0 ] && exit 1
   exit 0
@@ -331,11 +393,11 @@ PORTS
 [ "$1" = "--home" ] && home_scan
 
 echo
-echo "Checking this network. This takes about 10 to 30 seconds..."
+say start.checking
 
 if ! have curl; then
-  echo; echo "COULD NOT CHECK"
-  check_tools "Not now" || { pause_end; exit 3; }
+  echo; say result.notChecked
+  check_tools missing.notNow || { pause_end; exit 3; }
 fi
 
 # ---- This computer's network settings ----
@@ -364,24 +426,24 @@ OWN_DNS=$(printf '%s\n' $DNS | sed 's/%.*//' | sort -u)
 [ $# -gt 0 ] && DNS=$(printf '%s\n' $DNS "$@" | awk '!seen[$0]++')
 
 case "$(echo "$SECURITY" | tr '[:lower:]' '[:upper:]')" in
-  "")            check info "Wi-Fi" "security type not visible" ;;
-  *WPA*|*OWE*)   check ok "Wi-Fi" "encrypted ($SECURITY)" ;;
-  *WEP*)         caution "Wi-Fi" "old, broken security ($SECURITY)" "This Wi-Fi has weak protection. Use a phone hotspot for work or banking." ;;
-  *NONE*|*OPEN*) caution "Wi-Fi" "open, with no password" "This is an open Wi-Fi, so people nearby may be able to listen in. Use a phone hotspot or the company VPN for work or banking." ;;
-  *)             check info "Wi-Fi" "security: $SECURITY" ;;
+  "")            check info label.wifi finding.wifiUnknown ;;
+  *WPA*|*OWE*)   check ok label.wifi finding.wifiEncrypted type "$SECURITY" ;;
+  *WEP*)         caution label.wifi finding.wifiWeak type "$SECURITY"; advise advice.wifiWeak ;;
+  *NONE*|*OPEN*) caution label.wifi finding.wifiOpen; advise advice.wifiOpen ;;
+  *)             check info label.wifi finding.wifiOther type "$SECURITY" ;;
 esac
 
 # Nobody can detect silent listening, so say how exposed this Wi-Fi is to it
 case "$(echo "$SECURITY" | tr '[:lower:]' '[:upper:]')" in
   "")                      ;;
-  *802.1X*|*EAP*|*ENT*)    check info "Listening risk" "low, each person has their own key" ;;
-  *WPA2*|*WPA1*|*WPA_*|WPA) check info "Listening risk" "medium, people with the password may capture traffic" ;;
-  *WPA3*|*OWE*|*SAE*)      check info "Listening risk" "low" ;;
-  *WEP*|*NONE*|*OPEN*)     check info "Listening risk" "high, anyone nearby may capture traffic" ;;
+  *802.1X*|*EAP*|*ENT*)    check info label.listening finding.listeningOwnKeys ;;
+  *WPA2*|*WPA1*|*WPA_*|WPA) check info label.listening finding.listeningMedium ;;
+  *WPA3*|*OWE*|*SAE*)      check info label.listening finding.listeningLow ;;
+  *WEP*|*NONE*|*OPEN*)     check info label.listening finding.listeningHigh ;;
 esac
 
 if [ -n "$PROXY" ]; then
-  caution "Proxy" "web traffic goes through one" "Your computer uses a proxy. That's fine if your company or VPN set it up. If you're not sure, ask IT."
+  caution label.proxy finding.proxyOn; advise advice.proxy
 fi
 
 # ---- Login page, or no internet? ----
@@ -402,9 +464,9 @@ ROUTER_MAC=$(mac_of "$ROUTER")   # compared again at the end
 
 # ---- Known-bad DNS servers ----
 for s in $DNS; do
-  is_bad "$s" && { danger "DNS server" "known to be malicious"; fact "Malicious DNS" "$s"; }
+  is_bad "$s" && { danger label.dnsServer finding.dnsMalicious; fact label.maliciousDns "$s"; }
 done
-fact "DNS servers" "$(echo $DNS)"
+fact label.dnsServers "$(echo $DNS)"
 
 # ---- Where does this network send well-known sites? ----
 # +noedns matters: some malicious servers send broken replies without it
@@ -436,15 +498,15 @@ if have dig; then
   for s in $DNS; do
     i=$((i + 1))
     if [ ! -e "$TMP/alive.$i" ]; then
-      fact "DNS server" "$s didn't answer directly"
+      fact label.dnsServer "$(t fact.noDirectAnswer server "$s")"
     elif [ ! -s "$TMP/dns.$i" ]; then
       FINISHED=0
-      fact "DNS server" "$s gave no readable answers"
+      fact label.dnsServer "$(t fact.unreadable server "$s")"
     fi
   done
 else
   LIMITED=1
-  check info "DNS servers" "not tested one by one, because 'dig' is missing"
+  check info label.dnsServers finding.dnsNotTested tool dig
 fi
 wait
 sort -u "$TMP"/dns.* > "$TMP/pairs"
@@ -477,24 +539,24 @@ BLOCKED=""
 while read -r status h ip; do
   if is_bad "$ip"; then
     FAKE="$FAKE $h"
-    danger "Websites" "some lead to a fake server"; fact "Fake server" "$h -> $ip (known)"
+    danger label.websites finding.sitesFake; fact label.fakeServer "$(t fact.knownBad site "$h" address "$ip")"
   elif is_private "$ip"; then
     BLOCKED="$BLOCKED $h"
   elif [ "$status" = "badcert" ] && [ "$PORTAL" != "login" ]; then
     FAKE="$FAKE $h"
-    danger "Websites" "some lead to a server that isn't real"; fact "Bad certificate" "$h -> $ip"
+    danger label.websites finding.sitesBadCertificate; fact label.badCertificate "$h -> $ip"
   fi
 done < "$TMP/results"
 
 if [ -n "$BLOCKED" ]; then
-  fact "Private address" "$(printf '%s\n' $BLOCKED | sort -u | tr '\n' ' ')"
-  caution "Websites" "some point to a private address" "Some websites are blocked or redirected here. Ask IT before signing in to anything."
+  fact label.privateAddress "$(printf '%s\n' $BLOCKED | sort -u | tr '\n' ' ')"
+  caution label.websites finding.sitesPrivate; advise advice.sitesPrivate
 fi
 if [ "$GOOD" -gt 0 ]; then
-  [ -z "$FAKE" ] && check ok "Websites" "lead to the real servers ($GOOD addresses tested)"
+  [ -z "$FAKE" ] && check ok label.websites finding.sitesReal count "$GOOD"
 else
   FINISHED=0
-  check info "Websites" "none could be confirmed"
+  check info label.websites finding.sitesUnconfirmed
 fi
 
 # ---- Is something opening secure traffic with a certificate this computer trusts? ----
@@ -502,9 +564,10 @@ fi
 cat "$TMP"/issuer.* 2>/dev/null | sort -u > "$TMP/issuers"
 if [ "$(cut -d'|' -f1 "$TMP/issuers" | sort -u | grep -c .)" -ge 5 ]; then
   if [ "$(cut -d'|' -f2 "$TMP/issuers" | sort -u | grep -c .)" -eq 1 ]; then
-    caution "Secure traffic" "inspected by $(cut -d'|' -f2 "$TMP/issuers" | head -1)" "Something is opening your secure traffic. Some antivirus and work computers do this. If you're not sure, don't sign in to anything and ask IT."
+    caution label.secureTraffic finding.trafficInspected name "$(cut -d'|' -f2 "$TMP/issuers" | head -1)"
+    advise advice.trafficInspected
   else
-    check ok "Secure traffic" "no sign of inspection"
+    check ok label.secureTraffic finding.trafficClean
   fi
 fi
 
@@ -518,24 +581,24 @@ if [ "$PORTAL" = "open" ]; then
     esac
   done
   case "$(echo $DOWN | wc -w | tr -d ' ')" in
-    0) [ "$SECURE" -gt 0 ] && check ok "Secure pages" "sites switch to https ($SECURE tested)" ;;
-    1) caution "Secure pages" "one site stayed on an insecure page" "A website may be blocked or altered here. Check for https:// in the address before you sign in." ;;
-    *) danger "Secure pages" "several sites are kept on insecure pages" ;;
+    0) [ "$SECURE" -gt 0 ] && check ok label.securePages finding.pagesSecure count "$SECURE" ;;
+    1) caution label.securePages finding.pagesOneInsecure; advise advice.pagesOneInsecure ;;
+    *) danger label.securePages finding.pagesInsecure ;;
   esac
-  [ -n "$DOWN" ] && fact "Insecure pages" "$(echo $DOWN)"
+  [ -n "$DOWN" ] && fact label.insecurePages "$(echo $DOWN)"
 fi
 
 # ---- This computer's own firewall (a tip, since it isn't about the network) ----
 if [ "$(uname)" = "Darwin" ]; then
   case "$(/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate 2>/dev/null)" in
-    *"State = 0"*) fact "Firewall" "off"
-                   TIP="Your Mac's firewall is off. Turn it on in System Settings > Network > Firewall." ;;
-    *"State = "*)  check ok "Firewall" "on" ;;
+    *"State = 0"*) fact label.firewall "$(t fact.firewallOff)"
+                   TIP=$(t advice.firewallMac) ;;
+    *"State = "*)  check ok label.firewall finding.firewallOn ;;
   esac
 elif grep -qs '^ENABLED=yes' /etc/ufw/ufw.conf || { have systemctl && systemctl is-active --quiet firewalld; }; then
-  check ok "Firewall" "on"
+  check ok label.firewall finding.firewallOn
 else
-  check info "Firewall" "couldn't confirm it's on"
+  check info label.firewall finding.firewallUnknown
 fi
 
 # ---- Does DNS make up answers? ----
@@ -544,8 +607,8 @@ if have dig && [ "$PORTAL" != "login" ]; then
   for s in $DNS; do
     for n in $TRIES; do
       if [ -n "$(ask "$s" "$MADE_UP")" ]; then
-        fact "Made-up answers" "from DNS server $s"
-        caution "DNS answers" "made up for sites that don't exist" "This network changes some website lookups. Use a phone hotspot for work or banking."
+        fact label.madeUpAnswers "$(t fact.madeUpBy server "$s")"
+        caution label.dnsAnswers finding.dnsMadeUp; advise advice.dnsMadeUp
         break
       fi
     done
@@ -555,18 +618,17 @@ fi
 # ---- Is another device posing as the router? (ARP spoofing) ----
 ROUTER_MAC2=$(mac_of "$ROUTER")
 if [ -z "$ROUTER" ] || [ -z "$ROUTER_MAC2" ]; then
-  check info "Router" "not checked, its address isn't visible"
+  check info label.router finding.routerUnknown
 else
-  ARP_NOTE="Another device may be posing as the router and reading traffic. Use a phone hotspot for work or banking, and tell IT."
   TWINS=$(neighbours | awk -v ip="$ROUTER" -v mac="$ROUTER_MAC2" '$2 == mac && $1 != ip {print $1}' | sort -u)
   if [ -n "$TWINS" ]; then
-    caution "Router" "shares its address with another device (some do)" "$ARP_NOTE"
-    fact "Router" "$ROUTER ($ROUTER_MAC2), same address as $(echo $TWINS)"
+    caution label.router finding.routerShared; advise advice.router
+    fact label.router "$(t fact.sameAddress router "$ROUTER" hardware "$ROUTER_MAC2" others "$(echo $TWINS)")"
   elif [ -n "$ROUTER_MAC" ] && [ "$ROUTER_MAC" != "$ROUTER_MAC2" ]; then
-    caution "Router" "changed its address during the check" "$ARP_NOTE"
-    fact "Router" "$ROUTER changed from $ROUTER_MAC to $ROUTER_MAC2"
+    caution label.router finding.routerChanged; advise advice.router
+    fact label.router "$(t fact.changedAddress router "$ROUTER" before "$ROUTER_MAC" after "$ROUTER_MAC2")"
   else
-    check ok "Router" "no sign of a fake one"
+    check ok label.router finding.routerOk
   fi
 fi
 
@@ -579,67 +641,67 @@ if [ -n "$ROUTER_MAC2" ] && [ -n "$OWN_DNS" ]; then
     ADDED=""
     for s in $OWN_DNS; do case " $KNOWN " in *" $s "*) ;; *) ADDED="$ADDED $s" ;; esac; done
     if [ -n "$ADDED" ]; then
-      fact "New DNS" "$(echo $ADDED)"
-      fact "Previous DNS" "$KNOWN"
-      caution "DNS settings" "changed since last time" "This Wi-Fi's settings changed since your last check. That's normal if you turned a VPN on or off, or someone updated the router. If nobody expected it, use a phone hotspot and tell IT. If it was expected, run: wificheck --forget"
+      fact label.newDns "$(echo $ADDED)"
+      fact label.previousDns "$KNOWN"
+      caution label.dnsSettings finding.dnsChanged; advise advice.dnsChanged command "wificheck --forget"
     else
-      check ok "DNS settings" "same as last time"
+      check ok label.dnsSettings finding.dnsSame
     fi
   elif [ "$LEVEL" -lt 2 ] && [ "$FINISHED" -eq 1 ]; then
     if mkdir -p "$STATE_DIR" 2>/dev/null &&
        printf '%s\t%s\n' "$ROUTER_MAC2" "$(echo $OWN_DNS)" >> "$STATE" 2>/dev/null; then
-      check info "DNS settings" "first visit, saved to compare next time"
+      check info label.dnsSettings finding.dnsFirstVisit
     fi
   fi
 fi
 
 # ---- Result ----
 banner() {  # color, text, symbol
-  title="$2"; width=54
-  [ "$SYMBOLS" -eq 1 ] && [ -n "$3" ] && { title="$3  $2"; width=56; }   # the symbol is 3 bytes but 1 column wide
-  printf '\n%s%56s%s\n%s  %-*s%s\n%s%56s%s\n\n' "$1" "" "$OFF" "$1" "$width" "$title" "$OFF" "$1" "" "$OFF"
+  title="$2"
+  [ "$SYMBOLS" -eq 1 ] && [ -n "$3" ] && title="$3  $2"
+  printf '\n%s%56s%s\n%s  %s%s\n%s%56s%s\n\n' "$1" "" "$OFF" "$1" "$(pad "$title" 54)" "$OFF" "$1" "" "$OFF"
 }
 heading() { echo "$BOLD$1$OFF"; }
 show_notes() { printf '%s' "$NOTES" | while read -r line; do wrap "$line" "  - "; done; }
 
 if [ "$LEVEL" -eq 2 ]; then
   RC=2
-  banner "$ON_RED" "DO NOT USE THIS WI-FI" "$MARK_DANGER"
-  heading "What to do"
-  echo "  1. Disconnect now. Use your phone's hotspot instead."
-  echo "  2. Don't sign in to anything here."
-  echo "  3. Tell IT and send them a photo of this window."
-  echo "  4. If you clicked past a security warning here, tell IT that too."
+  banner "$ON_RED" "$(t result.danger)" "$MARK_DANGER"
+  heading "$(t result.whatToDo)"
+  step 1 result.dangerDisconnect
+  step 2 result.dangerNoSignIn
+  step 3 result.dangerTellIt
+  step 4 result.dangerClickedPast
 elif [ "$FINISHED" -eq 0 ]; then
   RC=3
-  banner "$ON_YELLOW" "COULD NOT CHECK"
-  heading "What to do"
+  banner "$ON_YELLOW" "$(t result.notChecked)"
+  heading "$(t result.whatToDo)"
   if [ "$PORTAL" = "login" ]; then
-    echo "  1. This Wi-Fi has a login page. Open your browser and finish it."
-    echo "     Don't use your work or email password there."
-    echo "  2. Then run this check again."
+    step 1 result.loginPage
+    wrap "$(t result.loginPassword)" "     " "     "
+    step 2 result.loginRunAgain
   else
-    echo "  1. Make sure you're connected, then run this check again."
-    echo "  2. If it still fails, use your phone's hotspot for work or banking."
+    step 1 result.offlineConnect
+    step 2 result.offlineHotspot
   fi
-  [ -n "$NOTES" ] && { echo; echo "Also:"; show_notes; }
+  [ -n "$NOTES" ] && { echo; say result.also; show_notes; }
 elif [ "$LEVEL" -eq 1 ]; then
   RC=1
-  banner "$ON_YELLOW" "CAUTION"
-  heading "What to do"; show_notes
+  banner "$ON_YELLOW" "$(t result.caution)"
+  heading "$(t result.whatToDo)"; show_notes
 else
   RC=0
-  if [ "$LIMITED" -eq 1 ]; then banner "$ON_YELLOW" "PARTLY CHECKED - NO PROBLEMS SO FAR"
-  else banner "$ON_GREEN" "OK - NO PROBLEMS FOUND" "$MARK_OK"; fi
   if [ "$LIMITED" -eq 1 ]; then
-    echo "Use a phone hotspot for work or banking until the full check can run."
+    banner "$ON_YELLOW" "$(t result.partly)"
+    say result.partlyAdvice
   else
-    echo "You can use this Wi-Fi. Never click past a security warning, on any Wi-Fi."
+    banner "$ON_GREEN" "$(t result.ok)" "$MARK_OK"
+    say result.okAdvice
   fi
 fi
 
 if [ -n "$CHECKS" ]; then
-  echo; heading "Checks"
+  echo; heading "$(t result.checks)"
   for wanted in danger caution ok info; do   # problems first
     printf '%s' "$CHECKS" | while IFS='|' read -r status label text; do
       [ "$status" = "$wanted" ] && show_row "$status" "$label" "$text"
@@ -647,12 +709,12 @@ if [ -n "$CHECKS" ]; then
   done
 fi
 if [ -n "$TIP" ] && [ "$LEVEL" -lt 2 ]; then
-  echo; heading "Tip"; wrap "$TIP" "  $YELLOW!$OFF "
+  echo; heading "$(t result.tip)"; wrap "$TIP" "  $YELLOW!$OFF "
 fi
-if [ -n "$FACTS" ]; then echo; heading "Details for IT"; printf '%s' "$FACTS"; fi
+if [ -n "$FACTS" ]; then echo; heading "$(t result.details)"; printf '%s' "$FACTS"; fi
 echo
-echo "${GRAY}This catches common problems. It can't prove that a network is safe.$OFF"
+echo "$GRAY$(t result.limit)$OFF"
 echo
-[ "$LIMITED" -eq 1 ] && [ "$LEVEL" -lt 2 ] && check_tools "Not now" && echo "Now run WiFi Check again."
+[ "$LIMITED" -eq 1 ] && [ "$LEVEL" -lt 2 ] && check_tools missing.notNow && say missing.runAgain
 pause_end
 exit $RC

@@ -9,7 +9,7 @@ VERSION=$(node -p "require('$ROOT/package.json').version")
 BUILT="$WORK/built files/$VERSION"
 INSTALLER="$BUILT/Install WiFi Check.command"
 node "$ROOT/scripts/build.mjs" --out "${BUILT%/*}" >/dev/null || exit 1
-export HOME="$WORK/home" SHELL=/bin/bash
+export HOME="$WORK/home" SHELL=/bin/bash WIFICHECK_LANG=en
 unset XDG_STATE_HOME XDG_DATA_HOME http_proxy https_proxy HTTPS_PROXY
 mkdir -p "$HOME/Desktop" "$WORK/bin"
 cp "$BUILT/wificheck" "$WORK/wificheck"
@@ -101,7 +101,8 @@ then pass "line endings are correct"; else fail "line endings are wrong"; fi
 
 build_in() {  # contents of build.config.json, then build arguments
   rm -rf "$WORK/project"; mkdir "$WORK/project"
-  cp -R "$ROOT/src" "$ROOT/scripts" "$ROOT/package.json" "$WORK/project"
+  cp -R "$ROOT/src" "$ROOT/scripts" "$ROOT/locales" "$ROOT/package.json" "$WORK/project"
+  if [ -d "$WORK/languages" ]; then cp "$WORK/languages/"* "$WORK/project/locales"; fi
   echo "$1" > "$WORK/project/build.config.json"; shift
   (cd "$WORK" && node project/scripts/build.mjs "$@" 2>&1)
 }
@@ -115,8 +116,50 @@ if [ -e "$WORK/elsewhere/$VERSION/wificheck-mac-linux.zip" ] && [ ! -e "$WORK/pr
 output=$(build_in '{"outputDir": ""}')
 case "$?$output" in 1*"needs a folder path"*) pass "empty outputDir is refused" ;; *) fail "empty outputDir is refused" "$output" ;; esac
 
+# A made-up language, xx, with accents, a quote, a backslash and one regional difference
+mkdir "$WORK/languages"
+cat > "$WORK/languages/xx.json" <<'JSON'
+{"label": {"wifi": "R\u00e9seau", "router": "\u8def\u7531\u5668"},
+ "finding": {"wifiEncrypted": "prot\u00e9g\u00e9 ({type}), c'est \\ `echo no` $HOME"},
+ "result": {"ok": "TOUT VA BIEN \u2013 OK", "checks": "Contr\u00f4les"}}
+JSON
+echo '{"result": {"ok": "OK, REGION"}}' > "$WORK/languages/xx-YY.json"
+output=$(build_in '{"outputDir": "dist"}')
+TRANSLATED="$WORK/project/dist/$VERSION/wificheck"
+case "$output" in *"aren't translated yet"*) pass "build reports missing translations" ;; *) fail "build reports missing translations" "$output" ;; esac
+if LC_ALL=C grep -q '[^ -~[:cntrl:]]' "$TRANSLATED"; then fail "translations are stored as plain ASCII"; else pass "translations are stored as plain ASCII"; fi
+
+expect_language() {  # name, language settings, then text the output must contain
+  name=$1; settings=$2; shift 2
+  output=$(env -u WIFICHECK_LANG -u LC_ALL -u LC_CTYPE -u LC_MESSAGES -u LANG $settings bash "$TRANSLATED" </dev/null 2>&1)
+  for text in "$@"; do
+    case "$output" in *"$text"*) ;; *) fail "$name: missing \"$text\"" "$output"; return ;; esac
+  done
+  pass "$name"
+}
+expect_language "system language"          LANG=xx_ZZ.UTF-8        "TOUT VA BIEN" "Websites          lead to"
+expect_language "accents, quotes and columns" LANG=xx_ZZ.UTF-8     'Réseau            protégé (WPA2' "c'est \\ \`echo no\` \$HOME" "路由器               no sign"
+expect_language "regional language"        LANG=xx_YY.UTF-8        "OK, REGION" "Réseau"
+expect_language "WIFICHECK_LANG"           "LANG=en_US.UTF-8 WIFICHECK_LANG=xx-yy" "OK, REGION"
+expect_language "language without a translation" LANG=qq_QQ.UTF-8  "OK - NO PROBLEMS FOUND"
+expect_language "terminal without UTF-8"   LANG=xx_ZZ              "OK - NO PROBLEMS FOUND"
+bash "$TRANSLATED" --forget >/dev/null
+
+refuse() {  # name, language file, text of the error
+  echo "$2" > "$WORK/languages/xx.json"
+  output=$(build_in '{"outputDir": "dist"}')
+  case "$?$output" in 1*"$3"*) pass "$1" ;; *) fail "$1" "$output" ;; esac
+}
+refuse "unknown message is refused"      '{"result": {"okk": "x"}}'                "isn't in en.json"
+refuse "wrong placeholder is refused"    '{"finding": {"wifiEncrypted": "{typ}"}}' "must use these placeholders: {type}"
+refuse "terminal codes are refused"      '{"result": {"ok": "\u001b[2J"}}'         "hidden character"
+rm -r "$WORK/languages"
+
 output=$(bash "$WORK/wificheck" --version)
 if [ "$output" = "wificheck $VERSION" ]; then pass "--version"; else fail "--version" "$output"; fi
+
+output=$(bash "$WORK/wificheck" --about)
+case "$output" in "wificheck $VERSION"*"Nikko Mesina"*github.com/rocketbean*) pass "--about" ;; *) fail "--about" "$output" ;; esac
 
 expect "first visit"             ""         0 "OK - NO PROBLEMS FOUND" "first visit"
 expect "second visit"            ""         0 "OK - NO PROBLEMS FOUND" "same as last time"

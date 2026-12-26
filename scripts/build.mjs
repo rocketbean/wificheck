@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { crc32 } from 'node:zlib';
+import { checkKeys, insertBash, insertPowershell, loadMessages } from './messages.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -41,14 +42,18 @@ function source(name) {
 // Bash skips everything up to CMDBLOCK, and Windows stops at the exit above it.
 // The Windows part needs CRLF line endings, and the first line and the Bash part need LF.
 function combine() {
+  const languages = loadMessages(join(ROOT, 'locales'));
+  const powershell = source('windows.ps1');
+  const bash = source('unix.sh').replace(/^#!.*\n/, '');
+  checkKeys(languages.en, { 'windows.ps1': powershell, 'unix.sh': bash });
+
   const windows = [
     source('launcher.cmd'),
     '#== WINDOWS START (PowerShell, built in to Windows 10 and 11)\n',
-    source('windows.ps1'),
+    insertPowershell(powershell, languages),
     '#== WINDOWS END\n',
   ].join('');
-  const unix = source('unix.sh').replace(/^#!.*\n/, '');
-  return `: << 'CMDBLOCK'\n${windows.replaceAll('\n', '\r\n')}CMDBLOCK\n${unix}`;
+  return `: << 'CMDBLOCK'\n${windows.replaceAll('\n', '\r\n')}CMDBLOCK\n${insertBash(bash, languages)}`;
 }
 
 // A zip with one uncompressed file. Written here because the Mac file must stay
