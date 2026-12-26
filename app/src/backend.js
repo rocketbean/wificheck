@@ -1,16 +1,17 @@
 // Everything the panel asks of the Rust side. `npm run preview` has no Rust side,
-// so it shows sample results in a browser: ?state=ok, caution, danger, login, checking or new
+// so it acts out sample results in a browser: ?state=ok, caution, danger, login, offline, failed, checking or new
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { sampleState } from './samples.js';
+import { answer, onSampleState } from './samples.js';
 
 const preview = import.meta.env.DEV && !('__TAURI_INTERNALS__' in window);
 
 export function send(command, values) {
-  if (preview) return Promise.resolve(command === 'get_state' ? sampleState() : null);
+  if (preview) return answer(command, values);
   return invoke(command, values);
 }
 
 export function onState(handler) {
-  if (!preview) listen('state', (event) => handler(event.payload));
+  if (preview) onSampleState(handler);
+  else listen('state', (event) => handler(event.payload));
 }
