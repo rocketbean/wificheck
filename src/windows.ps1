@@ -88,10 +88,12 @@ $SecondArg = [string]$Arguments[1]
 
 $StateDir = Join-Path $env:LOCALAPPDATA 'wificheck-data'
 $StateFile = Join-Path $StateDir 'networks.txt'   # one line per router: hardware address, tab, DNS servers
+$NamesFile = Join-Path $StateDir 'names.txt'      # one line per Wi-Fi name: name, protection (0 none, 1 WEP, 2 WPA), routers
+$Ipv6File = Join-Path $StateDir 'ipv6.txt'        # one line per router: hardware address, then those of the IPv6 routers seen with it
 $LastFile = Join-Path $StateDir 'last.txt'        # what the last check offered to mark: router, finding, details, text
 $MarkedFile = Join-Path $StateDir 'marked.txt'    # what the user marked: safe or ignored, then the same four columns
 function Clear-Networks {
-    foreach ($file in $StateFile, $LastFile, $MarkedFile) { if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file } }
+    foreach ($file in $StateFile, $NamesFile, $Ipv6File, $LastFile, $MarkedFile) { if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file } }
     if ((Test-Path -LiteralPath $StateDir) -and -not (Get-ChildItem -LiteralPath $StateDir -Force)) { Remove-Item -LiteralPath $StateDir }
 }
 
@@ -298,7 +300,11 @@ function Add-Suspect([string]$Ip) {
 }
 
 function Test-PrivateAddress([string]$Ip) {
-    $b = ([Net.IPAddress]::Parse($Ip)).GetAddressBytes()
+    $address = [Net.IPAddress]::Parse($Ip)
+    $b = $address.GetAddressBytes()
+    if ($b.Count -eq 16) {
+        return $Ip -in '::', '::1' -or $address.IsIPv6LinkLocal -or $address.IsIPv6SiteLocal -or ($b[0] -band 254) -eq 252
+    }
     return ($b[0] -in 0, 10, 127, 255) -or
            ($b[0] -eq 169 -and $b[1] -eq 254) -or
            ($b[0] -eq 192 -and $b[1] -eq 168) -or
@@ -308,7 +314,8 @@ function Test-PrivateAddress([string]$Ip) {
 }
 
 # Ask one DNS server directly. Returns @{ Replied; Ips }
-function Invoke-DnsQuery([string]$Server, [string]$Name) {
+# Type 1 asks for IPv4 addresses, and 28 for IPv6
+function Invoke-DnsQuery([string]$Server, [string]$Name, [int]$Wanted = 1) {
     $answer = @{ Replied = $false; Ips = @() }
     $socket = $null
     try {
@@ -341,6 +348,10 @@ function Invoke-DnsQuery([string]$Server, [string]$Name) {
             $type = [int]$reply[$pos] * 256 + [int]$reply[$pos + 1]
             $length = [int]$reply[$pos + 8] * 256 + [int]$reply[$pos + 9]
             $pos += 10
+            if ($type -eq 28 -and $Wanted -eq 28 -and $length -eq 16 -and ($pos + 16) -le $size) {
+                $found = New-Object Net.IPAddress (,[byte[]]$reply[$pos..($pos + 15)])
+                if (-not $found.IsIPv4MappedToIPv6) { $answer.Ips += $found.ToString() }
+            }
             if ($type -eq 1 -and $length -eq 4 -and ($pos + 4) -le $size) {
                 $answer.Ips += ('{0}.{1}.{2}.{3}' -f $reply[$pos], $reply[$pos + 1], $reply[$pos + 2], $reply[$pos + 3])
             }
@@ -360,7 +371,7 @@ function Test-Certificate([string]$SiteName, [string]$Ip) {
     $ssl = $null
     $state = @{ Seen = $false; Errors = $null; Issuer = '' }
     try {
-        $client = New-Object Net.Sockets.TcpClient
+        $client = New-Object Net.Sockets.TcpClient ([Net.IPAddress]::Parse($Ip).AddressFamily)
         $wait = $client.BeginConnect($Ip, 443, $null, $null)
         if (-not $wait.AsyncWaitHandle.WaitOne(5000)) { return 'noconnect' }
         $client.EndConnect($wait)
@@ -461,6 +472,101 @@ function Get-Neighbours {
         }
     } catch { }
     return $macs
+}
+
+# Hardware addresses of the IPv6 routers on the connections that lead to the internet, or 'unknown'
+function Get-Ipv6Routers {
+    $found = @()
+    foreach ($nic in [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {
+        if ($nic.OperationalStatus -ne 'Up') { continue }
+        $gateways = @($nic.GetIPProperties().GatewayAddresses | ForEach-Object { $_.Address })
+        # A VPN has its own gateways, so only connections with an ordinary router count
+        if (-not @($gateways | Where-Object { $_.AddressFamily -eq 'InterNetwork' -and "$_" -ne '0.0.0.0' }).Count) { continue }
+        foreach ($gateway in $gateways) {
+            $address = "$gateway".Split('%')[0]
+            if ($gateway.AddressFamily -ne 'InterNetworkV6' -or $address -eq '::') { continue }
+            $entry = Get-NetNeighbor -AddressFamily IPv6 -IPAddress $address -ErrorAction SilentlyContinue |
+                Where-Object { $_.LinkLayerAddress -match '^[0-9A-Fa-f]{2}(-[0-9A-Fa-f]{2}){5}$' -and $_.LinkLayerAddress -ne '00-00-00-00-00-00' } |
+                Select-Object -First 1
+            if ($entry) { $found += $entry.LinkLayerAddress.ToLower() } else { $found += 'unknown' }
+        }
+    }
+    return @($found | Select-Object -Unique)
+}
+
+# Small files with one line per item. The first column names it
+function Get-SavedLine([string]$File, [string]$First) {
+    if (-not (Test-Path -LiteralPath $File)) { return $null }
+    foreach ($line in [IO.File]::ReadAllLines($File)) {
+        $parts = $line.Split([char[]]"`t", 2)
+        if ($parts.Count -eq 2 -and $parts[0] -ceq $First) { return $parts[1] }
+    }
+}
+function Save-Line([string]$File, [string]$First, [string]$Rest) {
+    [void][IO.Directory]::CreateDirectory($StateDir)
+    $lines = @()
+    if (Test-Path -LiteralPath $File) { $lines = @([IO.File]::ReadAllLines($File) | Where-Object { $_.Split("`t")[0] -cne $First }) }
+    [IO.File]::WriteAllLines($File, [string[]]($lines + "$First`t$Rest"))
+}
+function Test-CanSave { return $Report.Level -lt 2 -and $Report.Finished }
+
+# Is another device handling the IPv6 traffic? (fake router advertisements)
+# A different device alone is normal on some networks. One that wasn't there before isn't
+function Test-Ipv6Router([string]$Mac, $Routers) {
+    $others = @($Routers | Where-Object { $_ -and $_ -notin $Mac, 'unknown' })
+    $saved = Get-SavedLine $Ipv6File $Mac
+    $new = @()
+    if ($saved) { $new = @($others | Where-Object { $saved.Split(' ') -notcontains $_ }) }
+    if ($new.Count) {
+        Add-Caution 'label.ipv6' 'finding.ipv6New'
+        Add-Detail 'finding.ipv6New' ($new -join ' ')
+        Add-Advice 'advice.ipv6New'
+        Add-Meaning 'meaning.router'
+        Add-Fact 'label.ipv6' (t 'fact.ipv6Routers' @{ new = $new -join ' '; router = $Mac })
+        return
+    }
+    if (-not @($Routers).Count) { Add-Check 'info' 'label.ipv6' 'finding.ipv6None' }
+    elseif ($Routers -contains 'unknown') { Add-Check 'info' 'label.ipv6' 'finding.ipv6Unknown' }
+    elseif ($others.Count) { Add-Check 'info' 'label.ipv6' 'finding.ipv6Other' }
+    else { Add-Check 'ok' 'label.ipv6' 'finding.ipv6Same' }
+    # 'none' records a visit, so a device that appears later is noticed
+    if (-not $saved -and (Test-CanSave)) { Save-Line $Ipv6File $Mac ((@('none') + $others) -join ' ') }
+}
+
+# Is this a copy of a Wi-Fi used before?
+# Large networks have many routers with one name, so only weaker protection is a warning
+function Test-NetworkName([string]$Name, [string]$Security, [string]$Mac) {
+    if (-not $Security) { return }
+    if (-not $Name) { Add-Check 'info' 'label.network' 'finding.nameHidden'; return }
+    if ($Security -match 'WPA|802\.1X') { $protection = 2 }
+    elseif ($Security -match 'WEP') { $protection = 1 }
+    elseif ($Security -match 'OWE|^(Open|None)$') { $protection = 0 }
+    else { return }
+    if (-not $Mac) { return }
+    $before = $null
+    $seen = @()
+    $saved = Get-SavedLine $NamesFile $Name
+    if ($saved) {
+        $part = $saved.Split("`t")
+        $before = [int]$part[0]
+        $seen = @($part[1].Split(' '))
+    }
+    if ($null -ne $before -and $protection -lt $before) {
+        Add-Caution 'label.network' 'finding.nameWeaker'
+        Add-Detail 'finding.nameWeaker' "$before $protection"
+        Add-Advice 'advice.nameWeaker'
+        Add-Meaning 'meaning.nameWeaker'
+        return
+    }
+    $known = $seen -contains $Mac
+    $canSave = Test-CanSave
+    if ($canSave -and (-not $known -or $protection -ne $before)) {
+        if (-not $known) { $seen += $Mac }
+        Save-Line $NamesFile $Name "$protection`t$($seen -join ' ')"
+    }
+    if ($known) { Add-Check 'ok' 'label.network' 'finding.nameSame' }
+    elseif ($null -ne $before) { Add-Check 'info' 'label.network' 'finding.nameOtherRouter' }
+    elseif ($canSave) { Add-Check 'info' 'label.network' 'finding.nameFirst' }
 }
 
 # Is another device posing as the router? (ARP spoofing)
@@ -593,8 +699,12 @@ function Invoke-Check {
     $dns = @($dns | Select-Object -Unique)
 
     $security = ''
+    $wifiName = ''
     try {
-        $match = netsh.exe wlan show interfaces 2>$null | Select-String '^\s*Authentication\s*:\s*(.+)$' | Select-Object -First 1
+        $wifi = @(netsh.exe wlan show interfaces 2>$null)
+        $match = $wifi | Select-String '^\s*SSID\s*:\s(.+)$' | Select-Object -First 1
+        if ($match) { $wifiName = $match.Matches[0].Groups[1].Value -replace '[\x00-\x1f\x7f]', '' }
+        $match = $wifi | Select-String '^\s*Authentication\s*:\s*(.+)$' | Select-Object -First 1
         if ($match) { $security = $match.Matches[0].Groups[1].Value.Trim() }
     } catch { }
     if (-not $security) { Add-Check 'info' 'label.wifi' 'finding.wifiUnknown' }
@@ -650,7 +760,7 @@ function Invoke-Check {
     foreach ($site in $Sites) {   # the way this computer's own programs do it
         try {
             foreach ($ip in [Net.Dns]::GetHostAddresses($site)) {
-                if ($ip.AddressFamily -eq 'InterNetwork') { $pairs["$site $ip"] = $true }
+                if (-not $ip.IsIPv4MappedToIPv6) { $pairs["$site $("$ip".Split('%')[0])"] = $true }
             }
         } catch { }
     }
@@ -663,7 +773,9 @@ function Invoke-Check {
         $readable = 0
         foreach ($site in $Sites) {
             for ($n = 0; $n -lt $Tries; $n++) {
-                foreach ($ip in (Invoke-DnsQuery $s $site).Ips) { $pairs["$site $ip"] = $true; $readable++ }
+                foreach ($type in 1, 28) {
+                    foreach ($ip in (Invoke-DnsQuery $s $site $type).Ips) { $pairs["$site $ip"] = $true; $readable++ }
+                }
             }
         }
         if ($readable -eq 0) {
@@ -676,6 +788,7 @@ function Invoke-Check {
     $good = 0
     $fake = 0
     $blocked = @()
+    $noIpv6 = 0
     foreach ($pair in ($pairs.Keys | Sort-Object)) {
         $site, $ip = $pair.Split(' ')
         if ($KnownBad -contains $ip) {
@@ -688,7 +801,10 @@ function Invoke-Check {
             $blocked += $site
             Add-Detail 'finding.sitesPrivate' "$site $ip"
         } else {
+            # Where IPv6 doesn't work, each address could take five seconds to fail
+            if ($noIpv6 -ge 3 -and $ip.Contains(':')) { continue }
             $status = Test-Certificate $site $ip
+            if ($status -eq 'noconnect' -and $ip.Contains(':')) { $noIpv6++ }
             if ($status -eq 'ok') { $good++ }
             elseif ($status -eq 'badcert' -and $portal -ne 'login') {
                 $fake++
@@ -804,6 +920,12 @@ function Invoke-Check {
             }
         } catch { Add-Check 'info' 'label.dnsSettings' 'finding.dnsNotCompared' }
     }
+
+    if ($mac) {
+        try { Test-Ipv6Router $mac @(Get-Ipv6Routers) } catch { Add-Check 'info' 'label.ipv6' 'finding.ipv6Unknown' }
+    }
+    # The check goes on if the file of names can't be read or saved
+    try { Test-NetworkName $wifiName $security $mac } catch { }
     return $portal
 }
 

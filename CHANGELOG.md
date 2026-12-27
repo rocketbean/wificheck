@@ -5,6 +5,12 @@ Changes that people using wificheck will notice, newest first. The format follow
 
 ## Unreleased
 
+### Added
+
+- Tests the IPv6 addresses of well-known sites too, and warns when a new device starts handling IPv6 traffic
+- Warns when a Wi-Fi has the same name as one you used before but weaker protection. This doesn't work
+  where the system hides the Wi-Fi name, as newer versions of macOS do
+
 ## 0.1.0 - 2026-12-26
 
 First version.

@@ -29,6 +29,7 @@ case "$url" in
   *hotspot-detect.html) echo "<html>Sign in</html>" ;;
   https://*)
     host=${url#https://}; host=${host%/}
+    case "$*" in *"$host:443:[2001:db8::bad]"*) [ "$host" = github.com ] && exit 60 ;; esac
     [ "$TEST_PROBLEM" = badcert ] && [ "$host" = github.com ] && exit 60
     org="Issuer for $host"; [ "$TEST_PROBLEM" = inspected ] && org="Office Filter"; [ "$TEST_PROBLEM" = inspected2 ] && org="Another Filter"; [ "$TEST_PROBLEM" = quotes ] && org='A "B" \ C'
     echo "*  issuer: C=US; O=$org; CN=Test" >&2 ;;
@@ -41,6 +42,7 @@ stand_in dig <<'SH'
 [ "$TEST_PROBLEM" = nodig ] && exit 1
 [ "$1" = -v ] && exit 0
 case "$*" in
+  *AAAA*) case "$TEST_PROBLEM" in fake6) echo 2001:db8::bad ;; private6) echo fd00::9 ;; esac ;;
   *-check.com*) [ "$TEST_PROBLEM" = madeup ] && echo 203.0.113.9 ;;
   *) case "$TEST_PROBLEM" in knownbad) echo 147.45.69.3 ;; private) echo 10.0.0.9 ;; *) echo 203.0.113.5 ;; esac ;;
 esac
@@ -57,10 +59,12 @@ stand_in route <<'SH'
 echo "    gateway: 192.168.1.1"; echo "  interface: en0"
 SH
 stand_in ipconfig <<'SH'
+echo "  SSID : ${TEST_NAME-Office : 2}"
 [ "$TEST_PROBLEM" = open ] && echo "  Security : NONE" || echo "  Security : WPA2_PSK"
 SH
 stand_in nmcli <<'SH'
-[ "$TEST_PROBLEM" = open ] && echo "yes:" || echo "yes:WPA2"
+name=$(printf '%s' "${TEST_NAME-Office : 2}" | sed 's/:/\\:/g')
+[ "$TEST_PROBLEM" = open ] && echo "yes::$name" || echo "yes:WPA2:$name"
 SH
 stand_in arp <<SH
 echo "? (192.168.1.1) at $ROUTER_MAC on en0"
@@ -69,11 +73,20 @@ exit 0
 SH
 stand_in ip <<SH
 case "\$*" in
+  "-6 route"*) [ -n "\$TEST_ROUTER6" ] && echo "default via fe80::1 dev eth0 proto ra" ;;
+  "-6 neigh"*) echo "fe80::1 dev eth0 lladdr \$TEST_ROUTER6 router REACHABLE" ;;
   *route*) echo "default via 192.168.1.1 dev eth0" ;;
   *neigh*) echo "192.168.1.1 dev eth0 lladdr $ROUTER_MAC REACHABLE"
            [ "\$TEST_PROBLEM" = twin ] && echo "192.168.1.77 dev eth0 lladdr $ROUTER_MAC REACHABLE" ;;
 esac
 exit 0
+SH
+stand_in ndp <<'SH'
+[ -n "$TEST_ROUTER6" ] || exit 0
+case "$1" in
+  -rn) echo "fe80::1%en0 if=en0, flags=, pref=medium, expire=29m"; echo "fe80::%utun0 if=utun0, flags=IST, pref=medium, expire=Never" ;;
+  -an) echo "fe80::1%en0  $TEST_ROUTER6  en0 23h R R" ;;
+esac
 SH
 export PATH="$WORK/bin:$PATH"
 
@@ -181,6 +194,9 @@ expect "login page"              login      3 "COULD NOT CHECK" "has a login pag
 expect "offline"                 offline    3 "COULD NOT CHECK" "Make sure you're connected"
 expect "dig missing"             nodig      0 "PARTLY CHECKED" "not tested one by one"
 
+expect "fake site over IPv6"     fake6      2 "DO NOT USE THIS WI-FI" "github.com -> 2001:db8::bad"
+expect "private IPv6 address"    private6   1 "CAUTION" "some point to a private address"
+
 printf '%s\t198.51.100.1\n' "$ROUTER_MAC" > "$STATE"
 expect "DNS changed"             ""         1 "CAUTION" "changed since last time" "198.51.100.1" "nobody you trust changed this"
 expect "private addresses get no link" private 1 "CAUTION"
@@ -218,6 +234,31 @@ run "" --unmark all;        shows "unmark all" 0 "removed"
 run "" --marked;            shows "no marks left" 0 "haven't marked anything"
 run twin;                   run "" --ignore 1; run twin
 shows "mark a router warning" 1 "[ignored]"
+
+# Networks used before: the same name with weaker protection, and new IPv6 routers
+bash "$WORK/wificheck" --forget >/dev/null
+run open;                   shows "a new open network is only open" 1 "open, with no password" "weaker protection"
+run "";                     shows "better protection is fine" 0 "same name, router and type of protection"
+run open;                   shows "same name with weaker protection" 1 "same name as before, but weaker protection"
+run open;                   shows "the weaker one isn't learned" 1 "but weaker protection"
+TEST_NAME="Other" run open; shows "another name isn't compared" 1 "first visit" "weaker protection"
+TEST_NAME='back\slash' run ""; TEST_NAME='back\slash' run ""
+shows "a name with a backslash" 0 "same name, router"
+TEST_NAME="<redacted>"; [ "$(uname)" = Darwin ] || TEST_NAME=""
+export TEST_NAME; run "";   shows "a hidden name isn't compared" 0 "the Wi-Fi name isn't visible"; unset TEST_NAME
+PATH="$WORK/other:$PATH"
+run "";                     shows "another router with the same name" 0 "same name, new router"
+PATH=$SAVED_PATH
+export TEST_ROUTER6=$ROUTER_MAC
+run "";                     shows "IPv6 through the same router" 0 "uses the same router"
+TEST_ROUTER6=02:00:00:00:00:66
+run "";                     shows "a new IPv6 router" 1 "goes through a device that wasn't here before" "different router"
+run "" --safe 1;            shows "mark a new IPv6 router" 0 "Marked safe: IPv6"
+run "";                     shows "a marked IPv6 router is tagged" 1 "[marked safe]"
+bash "$WORK/wificheck" --forget >/dev/null
+run "";                     shows "a different IPv6 router on the first visit" 0 "uses a different router"
+run "";                     shows "a known IPv6 router" 0 "uses a different router"
+unset TEST_ROUTER6
 
 # --json: each line of the script is one thing that must be true about the result
 json() {  # name, problem, exit code, JavaScript condition on r
