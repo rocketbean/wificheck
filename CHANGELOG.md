@@ -5,6 +5,11 @@ Changes that people using wificheck will notice, newest first. The format follow
 
 ## Unreleased
 
+### Added
+
+- The app looks for a new version once a day. You can install it, put it off or skip it
+- A LinkedIn link next to the GitHub one in the app's About section and in `--about`
+
 ## 0.1.0 - 2026-12-26
 
 First version.

@@ -4,6 +4,7 @@
 mod network;
 mod panel;
 mod script;
+mod update;
 
 use network::Network;
 use panel::Icon;
@@ -24,15 +25,29 @@ const RETRY_AFTER: Duration = Duration::from_secs(60);
 const RETRIES: u32 = 5;
 
 /// The only pages the About section can open.
-const LINKS: [(&str, &str); 2] = [
+const LINKS: [(&str, &str); 4] = [
     ("github", "https://github.com/rocketbean"),
+    ("linkedin", "https://www.linkedin.com/in/castmonkeys/"),
     ("source", "https://github.com/rocketbean/wificheck"),
+    ("downloads", "https://github.com/rocketbean/wificheck-downloads/releases/latest"),
 ];
 
-#[derive(Clone, Default, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
 struct Settings {
     auto: bool,
+    updates: bool,
+    /// When it last looked for an update, in seconds
+    updates_checked: u64,
+    /// The versions the user was told about, and doesn't want
+    notified: String,
+    skipped: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { auto: false, updates: true, updates_checked: 0, notified: String::new(), skipped: String::new() }
+    }
 }
 
 /// Translated text that the panel sends once it has loaded.
@@ -45,6 +60,7 @@ struct Texts {
     danger_title: String,
     danger_body: String,
     caution_title: String,
+    update_title: String,
 }
 
 #[derive(Default)]
@@ -69,6 +85,21 @@ fn settings_file(app: &AppHandle) -> Option<PathBuf> {
     Some(app.path().app_config_dir().ok()?.join("settings.json"))
 }
 
+/// Keeps the change only if it could be saved.
+fn change_settings(app: &AppHandle, change: impl FnOnce(&mut Settings)) -> Result<(), String> {
+    let app_state = app.state::<App>();
+    let mut settings = app_state.settings.lock().unwrap();
+    let mut changed = settings.clone();
+    change(&mut changed);
+    let file = settings_file(app).ok_or("no settings folder")?;
+    if let Some(folder) = file.parent() {
+        std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+    }
+    std::fs::write(file, json!(changed).to_string()).map_err(|error| error.to_string())?;
+    *settings = changed;
+    Ok(())
+}
+
 fn state(app: &AppHandle) -> Value {
     let app_state = app.state::<App>();
     let check = app_state.check.lock().unwrap();
@@ -80,6 +111,7 @@ fn state(app: &AppHandle) -> Value {
         "problem": check.problem,
         "settings": *settings,
         "openAtLogin": app.autolaunch().is_enabled().unwrap_or(false),
+        "update": update::state(app),
         "canOpenWifiSettings": cfg!(any(windows, target_os = "macos")),
     })
 }
@@ -270,14 +302,15 @@ fn mark(app: AppHandle, id: String, tag: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn set_auto(app: AppHandle, on: bool, state: State<App>) -> Result<(), String> {
-    let settings = Settings { auto: on };
-    let file = settings_file(&app).ok_or("no settings folder")?;
-    if let Some(folder) = file.parent() {
-        std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
-    }
-    std::fs::write(file, json!(settings).to_string()).map_err(|error| error.to_string())?;
-    *state.settings.lock().unwrap() = settings;
+fn set_auto(app: AppHandle, on: bool) -> Result<(), String> {
+    change_settings(&app, |settings| settings.auto = on)?;
+    send_state(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn set_updates(app: AppHandle, on: bool) -> Result<(), String> {
+    change_settings(&app, |settings| settings.updates = on)?;
     send_state(&app);
     Ok(())
 }
@@ -320,9 +353,12 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_autostart::Builder::new().arg("--hidden").build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(App::default())
+        .manage(update::Updates::default())
         .invoke_handler(tauri::generate_handler![
-            get_state, ready, check_now, mark, set_auto, set_open_at_login, open_link, look_up, open_wifi_settings, quit
+            get_state, ready, check_now, mark, set_auto, set_updates, set_open_at_login, open_link, look_up, open_wifi_settings, quit,
+            update::look_for_update, update::put_off_update, update::install_update
         ])
         .on_window_event(|window, event| match event {
             WindowEvent::Focused(false) => panel::hide(window.app_handle()),
@@ -349,6 +385,8 @@ fn main() {
                     panel::show(&handle, None);
                 });
             }
+            let for_updates = handle.clone();
+            thread::spawn(move || update::watch(for_updates));
             thread::spawn(move || watch(handle));
             Ok(())
         })
@@ -379,6 +417,12 @@ mod tests {
     }
     fn texts() -> Texts {
         Texts { danger_title: "Danger".into(), caution_title: "Careful".into(), ..Texts::default() }
+    }
+
+    #[test]
+    fn older_settings_files_still_work() {
+        let settings: Settings = serde_json::from_str(r#"{"auto":true}"#).unwrap();
+        assert!(settings.auto && settings.updates);
     }
 
     #[test]
