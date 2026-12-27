@@ -15,9 +15,11 @@ defineProps({ name: { type: String, required: true }, size: { type: Number, defa
     <template v-else-if="name === 'scan'"><circle cx="10.3" cy="10.3" r="8" /><path d="m16.3 16.3 5.2 5.2" stroke-width="2.6" /><path class="wave" d="M8.2 11.7a2.9 2.9 0 0 1 4.2 0" stroke-width="1.7" /><path class="wave" d="M6.2 9.3a5.7 5.7 0 0 1 8.2 0" stroke-width="1.7" /><circle cx="10.3" cy="14" r="1.2" fill="currentColor" stroke="none" /></template>
     <path v-else-if="name === 'tick'" class="draw" pathLength="1" d="m5 12.5 4.5 4.5L19 7.5" stroke-width="2.6" />
     <path v-else-if="name === 'out'" d="M7 17 17 7M9 7h8v8" />
+    <path v-else-if="name === 'download'" d="M12 4v11m-5-5 5 5 5-5M5 20h14" />
     <path v-else-if="name === 'down'" d="m6 9 6 6 6-6" />
     <path v-else-if="name === 'back'" d="m14 6-6 6 6 6" />
     <template v-else-if="name === 'sliders'"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="3" /><circle cx="8" cy="17" r="3" /></template>
+    <template v-else-if="name === 'linkedin'"><rect x="1" y="1" width="22" height="22" rx="3" fill="currentColor" stroke="none" /><path class="cut" d="M6.8 10v7.5M6.8 5.4V8M11 17.5V10M11 13.2c0-4.2 6.4-4.2 6.4 0v4.3" stroke-width="2.6" stroke-linecap="butt" /></template>
     <path v-else-if="name === 'github'" fill="currentColor" stroke="none" d="M12 .297c-6.630 0-12 5.373-12 12 0 5.303 3.438 9.800 8.205 11.385.600.113.820-.258.820-.577 0-.285-.010-1.040-.015-2.040-3.338.724-4.042-1.610-4.042-1.610C4.422 18.070 3.633 17.700 3.633 17.700c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.070 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.760-1.605-2.665-.300-5.466-1.332-5.466-5.930 0-1.310.465-2.380 1.235-3.220-.135-.303-.540-1.523.105-3.176 0 0 1.005-.322 3.300 1.230.960-.267 1.980-.399 3-.405 1.020.006 2.040.138 3 .405 2.280-1.552 3.285-1.230 3.285-1.230.645 1.653.240 2.873.120 3.176.765.840 1.230 1.910 1.230 3.220 0 4.610-2.805 5.625-5.475 5.920.420.360.810 1.096.810 2.220 0 1.606-.015 2.896-.015 3.286 0 .315.210.690.825.570C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
   </svg>
 </template>

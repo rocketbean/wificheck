@@ -173,7 +173,7 @@ output=$(bash "$WORK/wificheck" --version)
 if [ "$output" = "wificheck $VERSION" ]; then pass "--version"; else fail "--version" "$output"; fi
 
 output=$(bash "$WORK/wificheck" --about)
-case "$output" in "wificheck $VERSION"*"Nikko Mesina"*github.com/rocketbean*) pass "--about" ;; *) fail "--about" "$output" ;; esac
+case "$output" in "wificheck $VERSION"*"Nikko Mesina"*github.com/rocketbean*linkedin.com/in/castmonkeys*) pass "--about" ;; *) fail "--about" "$output" ;; esac
 
 expect "first visit"             ""         0 "OK - NO PROBLEMS FOUND" "first visit"
 expect "second visit"            ""         0 "OK - NO PROBLEMS FOUND" "same as last time"

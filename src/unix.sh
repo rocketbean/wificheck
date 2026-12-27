@@ -273,6 +273,7 @@ case "$1" in
     echo "wificheck @VERSION@"; say about.tagline; echo
     echo "  $(pad "$(t about.author)" 17) Nikko Mesina"
     echo "  $(pad "GitHub" 17) https://github.com/rocketbean"
+    echo "  $(pad "LinkedIn" 17) https://www.linkedin.com/in/castmonkeys/"
     echo "  $(pad "$(t about.source)" 17) https://github.com/rocketbean/wificheck"
     exit 0 ;;
   -*)

@@ -11,6 +11,8 @@
   "scripts": {
     "build": "node scripts/build.mjs --app",
     "build:terminal": "node scripts/build.mjs",
+    "downloads": "node scripts/downloads.mjs",
+    "share-release": "node scripts/share-release.mjs",
     "test": "bash tests/test.sh",
     "test:windows": "powershell -ExecutionPolicy Bypass -File tests/test.ps1"
   }
