@@ -174,12 +174,9 @@ For maintainers:
 2. Open a pull request titled `chore: release 0.2.0` and merge it.
 3. On GitHub, open **Actions > Release** and select **Run workflow**. It runs the tests, builds the
    files, and makes a draft release with that version's changelog as the notes.
-4. Read the draft on the Releases page.
-5. Run `npm run share-release`. It copies the draft to
-   [wificheck-downloads](https://github.com/rocketbean/wificheck-downloads), a public repository that has
-   only the finished files.
-6. Publish the draft there. This is what tells every installed app about the new version, so try the
-   files first. Then publish the draft here, which creates the tag.
+4. Read the draft on the Releases page and try the files. Check that `latest.json` is there: without it,
+   installed apps can't find the new version.
+5. Publish the draft. This creates the tag and tells every installed app about the new version.
 
 `npm run downloads` shows how often each file was downloaded. GitHub counts them, and the app reports nothing.
 
