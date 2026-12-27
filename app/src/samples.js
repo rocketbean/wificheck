@@ -37,10 +37,11 @@ const results = {
 const name = new URLSearchParams(location.search).get('state') ?? 'ok';
 const state = {
   checking: name === 'checking',
-  result: results[name] ?? null,
+  result: results[name] ?? (name.startsWith('update') ? results.ok : null),
   checkedAt: Date.now() - 120000,
   problem: name === 'failed' ? 'The check took too long.' : '',
-  settings: { auto: true },
+  settings: { auto: true, updates: true },
+  update: { supported: true, step: '', percent: 0, canInstall: name !== 'update-by-hand', ...(name.startsWith('update') && { version: '9.9.9', notes: 'Added\n\n• A made-up feature for this preview\n• Another one' }) },
   openAtLogin: false,
   canOpenWifiSettings: true,
 };
@@ -51,6 +52,10 @@ export async function answer(command, values) {
   if (command === 'get_state') return structuredClone(state);
   if (command === 'set_auto') state.settings.auto = values.on;
   if (command === 'set_open_at_login') state.openAtLogin = values.on;
+  if (command === 'set_updates') state.settings.updates = values.on;
+  if (command === 'look_for_update') state.update.step = 'latest';
+  if (command === 'put_off_update') state.update.version = null;
+  if (command === 'install_update') Object.assign(state.update, { step: 'downloading', percent: 40 });
   if (command === 'mark') state.result.checks.find((item) => item.id === values.id).tag = values.tag;
   if (command === 'check_now') {
     state.checking = true;

@@ -59,7 +59,7 @@ To work on the app, run `npm install` in the `app` folder. Then:
 | Command, in `app` | What it does |
 |---|---|
 | `npm run dev` | Runs the app and reloads the panel as you edit |
-| `npm run preview` | Shows the panel in a browser with made-up results. Add `?state=caution`, `danger`, `login`, `offline`, `failed`, `checking` or `new` to the address |
+| `npm run preview` | Shows the panel in a browser with made-up results. Add `?state=caution`, `danger`, `login`, `offline`, `failed`, `checking`, `new`, `update` or `update-by-hand` to the address |
 | `npm run web:build`, then `cargo test` in `src-tauri` | Runs the app's tests |
 
 The panel is in `app/src`, and the tray icon, network watching and notifications are in
@@ -174,7 +174,27 @@ For maintainers:
 2. Open a pull request titled `chore: release 0.2.0` and merge it.
 3. On GitHub, open **Actions > Release** and select **Run workflow**. It runs the tests, builds the
    files, and makes a draft release with that version's changelog as the notes.
-4. Read the draft on the Releases page and publish it. Publishing creates the tag.
+4. Read the draft on the Releases page.
+5. Run `npm run share-release`. It copies the draft to
+   [wificheck-downloads](https://github.com/rocketbean/wificheck-downloads), a public repository that has
+   only the finished files.
+6. Publish the draft there. This is what tells every installed app about the new version, so try the
+   files first. Then publish the draft here, which creates the tag.
+
+`npm run downloads` shows how often each file was downloaded. GitHub counts them, and the app reports nothing.
 
 If you run the workflow again before publishing, it replaces the draft, including any edits you made
 to the notes on GitHub.
+
+### The update key
+
+The app only installs updates signed with the project's private key. Set it up once:
+
+1. In `app`, run `npx tauri signer generate -w ~/wificheck-update.key` and leave the password empty.
+2. Copy the text in `~/wificheck-update.key.pub` to `pubkey` in `app/src-tauri/tauri.conf.json`.
+3. Run `gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/wificheck-update.key`.
+4. Keep `wificheck-update.key` somewhere safe, such as a password manager, and never commit it.
+
+If the key is lost, installed apps can't be updated anymore, and people have to install the next version
+by hand. If someone else gets it, they could sign a fake update. Without a public key, the app doesn't
+look for updates, and the settings don't mention them.

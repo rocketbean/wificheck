@@ -169,6 +169,7 @@ if ($FirstArg -eq '--about') {
     Say 'about.tagline'
     Write-Host ''
     foreach ($line in @((t 'about.author'), 'Nikko Mesina'), @('GitHub', 'https://github.com/rocketbean'),
+        @('LinkedIn', 'https://www.linkedin.com/in/castmonkeys/'),
         @((t 'about.source'), 'https://github.com/rocketbean/wificheck')) {
         Write-Host ('  {0,-17} {1}' -f $line)
     }

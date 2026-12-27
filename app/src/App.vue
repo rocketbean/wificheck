@@ -6,10 +6,11 @@ import Icon from './Icon.vue';
 import NeonLogo from './NeonLogo.vue';
 import Settings from './Settings.vue';
 import Switch from './Switch.vue';
+import UpdateNotice from './UpdateNotice.vue';
 import { language } from './i18n.js';
 
 const { t } = useI18n();
-const state = ref({ checking: false, result: null, checkedAt: 0, problem: '', settings: { auto: false }, openAtLogin: false });
+const state = ref({ checking: false, result: null, checkedAt: 0, problem: '', settings: { auto: false }, openAtLogin: false, update: {} });
 const showSettings = ref(false);
 const settingsButton = ref(null);
 const opened = ref(0);
@@ -113,6 +114,8 @@ onMounted(async () => {
       danger_title: t('app.danger'),
       danger_body: t('app.dangerNotice'),
       caution_title: `${t('app.caution')}: ${t('app.cautionNote')}`,
+      // Rust fills in the version
+      update_title: t('app.updateTitle', { version: '{version}' }),
     },
   });
   state.value = await send('get_state');
@@ -146,6 +149,8 @@ onUnmounted(() => {
 
     <div :key="state.checking ? 'checking' : state.checkedAt" class="body">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <!-- A dangerous network comes first, and isn't the place to download anything -->
+      <UpdateNotice v-if="state.update.version && !state.checking && result?.result !== 'danger'" :update="state.update" @run="run" />
       <div v-if="!state.checking && state.problem" class="group">
         <p>{{ state.problem }}</p>
         <section><h2>{{ t('result.whatToDo') }}</h2><p>{{ t('result.notCheckedAdvice') }}</p></section>
