@@ -114,6 +114,44 @@ Assert 'wrong number' ($run.Code -eq 1) $run.Text
 $run = Invoke-Tool 'wificheck' @('--unmark', '1')
 Assert 'unmark' ($run.Code -eq 0 -and $run.Text -match 'removed') $run.Text
 
+# The test computer has no Wi-Fi, so these run the comparing functions with made-up networks
+$tree = [Management.Automation.Language.Parser]::ParseFile((Join-Path (Split-Path $PSScriptRoot) 'src\windows.ps1'), [ref]$null, [ref]$null)
+$needed = 'Get-SavedLine', 'Save-Line', 'Test-CanSave', 'Test-Ipv6Router', 'Test-NetworkName', 'Test-PrivateAddress'
+$found = $tree.FindAll({ param($part) $part -is [Management.Automation.Language.FunctionDefinitionAst] -and $part.Name -in $needed }, $true)
+& {
+    foreach ($function in $found) { . ([ScriptBlock]::Create($function.Extent.Text)) }
+    function t($Key) { $Key }
+    function Add-Check($Status, $Label, $Finding) { $Report.Last = $Finding }
+    function Add-Caution($Label, $Finding) { $Report.Last = "caution $Finding" }
+    function Add-Detail { } ; function Add-Advice { } ; function Add-Meaning { } ; function Add-Fact { }
+    $Report = @{ Level = 0; Finished = $true; Last = '' }
+    $StateDir = $stateDir
+    $NamesFile = Join-Path $stateDir 'names.txt'
+    $Ipv6File = Join-Path $stateDir 'ipv6.txt'
+    $a = '02-00-00-00-00-01'; $b = '02-00-00-00-00-02'
+    foreach ($case in @(
+        @('first visit', 'Office', 'WPA2-Personal', $a, 'finding.nameFirst'),
+        @('same network', 'Office', 'WPA3-Personal', $a, 'finding.nameSame'),
+        @('another router', 'Office', 'WPA2-Personal', $b, 'finding.nameOtherRouter'),
+        @('weaker protection', 'Office', 'Open', $b, 'caution finding.nameWeaker'),
+        @('weaker protection is not learned', 'Office', 'Open', $b, 'caution finding.nameWeaker'),
+        @('hidden name', '', 'WPA2-Personal', $a, 'finding.nameHidden'))) {
+        Test-NetworkName $case[1] $case[2] $case[3]
+        Assert "Wi-Fi name: $($case[0])" ($Report.Last -eq $case[4]) $Report.Last
+    }
+    foreach ($case in @(
+        @('none', $a, @(), 'finding.ipv6None'),
+        @('same router', $a, @($a), 'finding.ipv6Same'),
+        @('new router', $a, @($a, $b), 'caution finding.ipv6New'),
+        @('different on the first visit', $b, @($a), 'finding.ipv6Other'),
+        @('known different router', $b, @($a), 'finding.ipv6Other'))) {
+        Test-Ipv6Router $case[1] $case[2]
+        Assert "IPv6: $($case[0])" ($Report.Last -eq $case[3]) $Report.Last
+    }
+    Assert 'private IPv6 addresses' ((Test-PrivateAddress 'fd00::9') -and (Test-PrivateAddress 'fe80::1') -and (Test-PrivateAddress '::') -and
+        -not (Test-PrivateAddress '2606:4700::1'))
+}
+
 $run = Invoke-Tool 'wificheck' '--forget'
 Assert '--forget' ($run.Code -eq 0 -and -not (Test-Path -LiteralPath $stateDir)) $run.Text
 

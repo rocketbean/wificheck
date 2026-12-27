@@ -81,6 +81,8 @@
     "securePages": "Secure pages",
     "firewall": "Firewall",
     "router": "Router",
+    "network": "Known network",
+    "ipv6": "IPv6",
     "maliciousDns": "Malicious DNS",
     "fakeServer": "Fake server",
     "badCertificate": "Bad certificate",
@@ -124,7 +126,17 @@
     "routerUnknown": "not checked, its address isn't visible",
     "routerShared": "shares its address with another device (some do)",
     "routerChanged": "changed its address during the check",
-    "routerOk": "no sign of a fake one"
+    "routerOk": "no sign of a fake one",
+    "ipv6None": "not used here",
+    "ipv6Same": "uses the same router",
+    "ipv6Other": "uses a different router (some networks do)",
+    "ipv6Unknown": "not checked, its router isn't visible",
+    "ipv6New": "goes through a device that wasn't here before",
+    "nameHidden": "not compared, the Wi-Fi name isn't visible",
+    "nameFirst": "first visit, saved to compare next time",
+    "nameSame": "same name, router and type of protection",
+    "nameOtherRouter": "same name, new router (large networks have many)",
+    "nameWeaker": "same name as before, but weaker protection"
   },
   "fact": {
     "noDirectAnswer": "{server} didn't answer directly",
@@ -133,6 +145,7 @@
     "firewallOff": "off",
     "firewallOffFor": "off for {profiles}",
     "madeUpBy": "from DNS server {server}",
+    "ipv6Routers": "new router {new}, usual router {router}",
     "sameAddress": "{router} ({hardware}), same address as {others}",
     "changedAddress": "{router} changed from {before} to {after}"
   },
@@ -147,6 +160,8 @@
     "dnsChanged": "This Wi-Fi's settings changed since your last check. That's normal if you turned a VPN on or off, or someone updated the router. If nobody expected it, use a phone hotspot and tell IT. If it was expected, run: {command}",
     "dnsChangedApp": "This Wi-Fi's settings changed since your last check. That's normal if you turned a VPN on or off, or someone updated the router. If you expected it, mark it safe. If nobody expected it, use a phone hotspot and tell IT.",
     "router": "Another device may be posing as the router and reading traffic. Use a phone hotspot for work or banking, and tell IT.",
+    "ipv6New": "Another device started handling part of this network's traffic. That's normal if someone added or replaced a router. If nobody expected it, use a phone hotspot and tell IT.",
+    "nameWeaker": "This Wi-Fi has the same name as one you used before, but weaker protection. It could be a copy. Use a phone hotspot, and ask whoever runs the Wi-Fi if they changed it.",
     "firewallMac": "Your Mac's firewall is off. Turn it on in System Settings > Network > Firewall.",
     "firewallWindows": "Windows firewall is off. Turn it on in Windows Security > Firewall & network protection, unless your antivirus has its own firewall."
   },
@@ -157,6 +172,7 @@
     "pagesInsecure": "Some websites aren't switching to their secure version here. Someone could read or change what you see and type on those pages.",
     "trafficInspected": "Whoever runs the inspection could read what you send, including passwords. On a work computer, that's usually the company's own security.",
     "router": "Your traffic could be passing through someone else's device. They could see which sites you visit, and read anything on pages that aren't secure.",
+    "nameWeaker": "Someone nearby could have set up a copy of this Wi-Fi to watch what you do. It's also possible that the owner changed its password settings.",
     "dnsChanged": "If nobody you trust changed this, someone could have altered the router to send you to fake websites.",
     "notStolen": "This doesn't mean your accounts were stolen. The risk is higher if you typed a password here, especially after clicking past a security warning. If you did, change that password using another connection."
   },
