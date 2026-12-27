@@ -11,7 +11,7 @@ const FILES = {
 };
 
 const [version, folder, notesFile] = process.argv.slice(2);
-const address = `https://github.com/rocketbean/wificheck-downloads/releases/download/v${version}`;
+const address = `https://github.com/rocketbean/wificheck/releases/download/v${version}`;
 const platforms = Object.fromEntries(Object.entries(FILES).map(([system, file]) => [system, {
   signature: readFileSync(join(folder, `${file}.sig`), 'utf8').trim(),
   url: `${address}/${file}`,

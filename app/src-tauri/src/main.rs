@@ -29,7 +29,7 @@ const LINKS: [(&str, &str); 4] = [
     ("github", "https://github.com/rocketbean"),
     ("linkedin", "https://www.linkedin.com/in/castmonkeys/"),
     ("source", "https://github.com/rocketbean/wificheck"),
-    ("downloads", "https://github.com/rocketbean/wificheck-downloads/releases/latest"),
+    ("downloads", "https://github.com/rocketbean/wificheck/releases/latest"),
 ];
 
 #[derive(Clone, Deserialize, Serialize)]

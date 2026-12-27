@@ -1,5 +1,5 @@
 // Shows how often each published file was downloaded, as counted by GitHub.
-const REPOSITORY = 'rocketbean/wificheck-downloads';
+const REPOSITORY = 'rocketbean/wificheck';
 
 const releases = [];
 for (let page = 1; ; page++) {
