@@ -5,11 +5,6 @@ Changes that people using wificheck will notice, newest first. The format follow
 
 ## Unreleased
 
-### Added
-
-- The app looks for a new version once a day. You can install it, put it off or skip it
-- A LinkedIn link next to the GitHub one in the app's About section and in `--about`
-
 ## 0.1.0 - 2026-12-26
 
 First version.
@@ -28,3 +23,7 @@ First version.
 - `--json`, which prints the result for other programs
 - `--about`, which shows the version, author and links
 - Support for translations. Only English is included so far
+- Tests the IPv6 addresses of well-known sites too, and warns when a new device starts handling IPv6 traffic
+- Warns when a Wi-Fi has the same name as one you used before but weaker protection. This doesn't work
+  where the system hides the Wi-Fi name, as newer versions of macOS do
+- The app looks for a new version once a day. You can install it, put it off or skip it

@@ -185,8 +185,10 @@ do_install() {
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/wificheck"
 STATE="$STATE_DIR/networks"   # one line per router: hardware address, tab, DNS servers
 LAST="$STATE_DIR/last"        # what the last check offered to mark: router, finding, details, text
+NAMES="$STATE_DIR/names"      # one line per Wi-Fi name: name, protection (0 none, 1 WEP, 2 WPA), routers
+IPV6="$STATE_DIR/ipv6"        # one line per router: hardware address, then those of the IPv6 routers seen with it
 MARKED="$STATE_DIR/marked"    # what the user marked: safe or ignored, then the same four columns
-forget() { rm -f "$STATE" "$LAST" "$MARKED" "$MARKED.new"; rmdir "$STATE_DIR" 2>/dev/null; }
+forget() { rm -f "$STATE" "$NAMES" "$NAMES.new" "$IPV6" "$IPV6.new" "$LAST" "$MARKED" "$MARKED.new"; rmdir "$STATE_DIR" 2>/dev/null; }
 
 row_number() {  # file, number. Prints that row, or fails
   case "$2" in
@@ -392,11 +394,13 @@ have() {  # curl and dig are run, so a blocked one counts as missing
   esac
 }
 only_ips() { grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'; }
+only_ip6s() { grep -iE '^[0-9a-f:.]*:[0-9a-f:.]*$' | grep -viE '^::ffff:'; }   # not IPv4 addresses in IPv6 form
 is_bad()  { case " $KNOWN_BAD " in *" $1 "*) return 0 ;; esac; return 1; }
 is_private() {
   case "$1" in
     0.*|10.*|127.*|169.254.*|192.168.*|198.18.*|198.19.*|255.*) return 0 ;;
     172.1[6-9].*|172.2[0-9].*|172.3[01].*) return 0 ;;
+    ::|::1|[fF][cCdD]*:*|[fF][eE][89abAB]*:*) return 0 ;;
     100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*) return 0 ;;
   esac
   return 1
@@ -420,6 +424,22 @@ neighbours() {  # "address hardware-address" for devices this computer has talke
   else
     awk 'NR > 1 {print $1, tolower($4)}' /proc/net/arp 2>/dev/null
   fi | grep -E ' [0-9a-f]+(:[0-9a-f]+){5}$' | grep -vE ' (ff:ff:ff:ff:ff:ff|0?1:0?0:5e:.*|(00?:){5}00?)$'
+}
+ipv6_routers() {  # hardware addresses of the IPv6 routers on this network's own connection, or "unknown"
+  if [ "$(uname)" = "Darwin" ]; then
+    ndp -rn 2>/dev/null | awk -v dev="if=$1," '$2 == dev {print $1}' > "$TMP/routers6"
+    ndp -an 2>/dev/null | awk '{print $1, tolower($2)}' > "$TMP/neighbours6"
+  else
+    ip -6 route show default 2>/dev/null | awk -v dev="$1" '{
+      via = ""; on = ""
+      for (i = 1; i < NF; i++) { if ($i == "via") via = $(i + 1); if ($i == "dev") on = $(i + 1) }
+      if (via ~ /:/ && on == dev) print via}' > "$TMP/routers6"
+    ip -6 neigh 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "lladdr") print $1, tolower($(i + 1))}' > "$TMP/neighbours6"
+  fi
+  while read -r address; do
+    mac=$(awk -v ip="$address" '$1 == ip && $2 ~ /^[0-9a-f]+(:[0-9a-f]+)+$/ {print $2; exit}' "$TMP/neighbours6")
+    echo "${mac:-unknown}"
+  done < "$TMP/routers6" | sort -u
 }
 mac_of() { neighbours | awk -v ip="$1" '$1 == ip {print $2; exit}'; }
 
@@ -504,6 +524,9 @@ if [ "$(uname)" = "Darwin" ]; then
   DNS=$(scutil --dns | awk '/nameserver\[/{print $3}' | awk '!seen[$0]++')
   IFACE=$(route -n get default 2>/dev/null | awk '/interface:/{print $2}')
   SECURITY=$(ipconfig getsummary "$IFACE" 2>/dev/null | awk -F' : ' '/^ *Security/{print $2; exit}')
+  # Newer versions of macOS hide the name
+  WIFI_NAME=$(ipconfig getsummary "$IFACE" 2>/dev/null | sed -n 's/^ *SSID : //p' | head -1)
+  [ "$WIFI_NAME" = "<redacted>" ] && WIFI_NAME=""
   PROXY=$(scutil --proxy | grep -E '(HTTPEnable|HTTPSEnable|SOCKSEnable|ProxyAutoConfigEnable) : 1')
   PROXY_SERVER=$(scutil --proxy | grep -E '(Proxy|Port|URLString) : ' | tr -s ' \n' ' ')
 else
@@ -515,14 +538,20 @@ else
              [ -n "$REAL" ] && DNS=$REAL
            fi ;;
   esac
-  SECURITY=""
+  IFACE=$(ip -4 route show default 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "dev") {print $(i + 1); exit}}')
+  SECURITY=""; WIFI_NAME=""
   if have nmcli; then
-    LINE=$(nmcli -t -f ACTIVE,SECURITY dev wifi 2>/dev/null | grep '^yes:' | head -1)
-    [ -n "$LINE" ] && SECURITY=${LINE#yes:} && [ -z "$SECURITY" ] && SECURITY=OPEN
+    LINE=$(nmcli -t -f ACTIVE,SECURITY,SSID dev wifi 2>/dev/null | grep '^yes:' | head -1)
+    if [ -n "$LINE" ]; then
+      LINE=${LINE#yes:}; SECURITY=${LINE%%:*}
+      WIFI_NAME=$(printf '%s' "${LINE#*:}" | sed 's/\\\(.\)/\1/g')   # nmcli puts a backslash before : and \
+      [ -z "$SECURITY" ] && SECURITY=OPEN
+    fi
   fi
   PROXY="${https_proxy:-}${HTTPS_PROXY:-}${http_proxy:-}"
   PROXY_SERVER="${https_proxy:-} ${HTTPS_PROXY:-} ${http_proxy:-}"
 fi
+WIFI_NAME=$(printf '%s' "$WIFI_NAME" | tr -d '\000-\037\177')
 OWN_DNS=$(printf '%s\n' $DNS | sed 's/%.*//' | sort -u)
 [ $# -gt 0 ] && DNS=$(printf '%s\n' $DNS "$@" | awk '!seen[$0]++')
 
@@ -574,21 +603,23 @@ fact label.dnsServers "$(echo $DNS)"
 # ---- Where does this network send well-known sites? ----
 # +noedns matters: some malicious servers send broken replies without it
 ask() { dig +noedns +short +time=2 +tries=1 "@$1" "$2" A 2>/dev/null | only_ips; }
+ask6() { dig +noedns +short +time=2 +tries=1 "@$1" "$2" AAAA 2>/dev/null | only_ip6s; }
 
 lookup_server() {  # one server, all sites
   dig +noedns +time=2 +tries=2 "@$1" www.google.com A >/dev/null 2>&1 || return
   : > "$TMP/alive.$2"
   for h in $SITES; do
-    for n in $TRIES; do ask "$1" "$h" | sed "s/^/$h /"; done
+    for n in $TRIES; do { ask "$1" "$h"; ask6 "$1" "$h"; } | sed "s/^/$h /"; done
   done
 }
 lookup_system() {  # the way this computer's own programs do it
   for h in $SITES; do
     if have getent; then
-      getent ahostsv4 "$h" | awk '{print $1}'
+      { getent ahostsv4 "$h"; getent ahostsv6 "$h"; } | awk '{print $1}'
     elif have dscacheutil; then
-      dscacheutil -q host -a name "$h" | awk '/^ip_address:/{print $2}'
-    fi | only_ips | sed "s/^/$h /"
+      dscacheutil -q host -a name "$h" | awk '/^ip(v6)?_address:/{print $2}'
+    fi > "$TMP/system"
+    { only_ips < "$TMP/system"; only_ip6s < "$TMP/system"; } | sed "s/^/$h /"
   done
 }
 
@@ -616,8 +647,9 @@ sort -u "$TMP"/dns.* > "$TMP/pairs"
 
 # ---- Is the real site at that address? (certificate test) ----
 test_cert() {
+  case "$2" in *:*) address="[$2]" ;; *) address=$2 ;; esac
   # -v prints who issued the certificate, which is used further down
-  info=$(curl -sv --noproxy '*' --connect-timeout 5 -m 8 -o /dev/null --resolve "$1:443:$2" "https://$1/" 2>&1)
+  info=$(curl -sv --noproxy '*' --connect-timeout 5 -m 8 -o /dev/null --resolve "$1:443:$address" "https://$1/" 2>&1)
   case $? in
     0)     echo "ok $1 $2"
            echo "$info" | sed -n 's/^\*  *issuer: */, /p' | head -1 |
@@ -760,6 +792,75 @@ if [ -n "$ROUTER_MAC2" ] && [ -n "$OWN_DNS" ]; then
        printf '%s\t%s\n' "$ROUTER_MAC2" "$(echo $OWN_DNS)" >> "$STATE" 2>/dev/null; then
       check info label.dnsSettings finding.dnsFirstVisit
     fi
+  fi
+fi
+
+# Changes one line of a small file: file, first column, then the other columns
+save_line() {
+  mkdir -p "$STATE_DIR" 2>/dev/null || return 1
+  { FIRST="$2" awk -F'\t' '$1 != ENVIRON["FIRST"]' "$1" 2>/dev/null; printf '%s\t%s\n' "$2" "$3"; } > "$1.new" 2>/dev/null &&
+    mv "$1.new" "$1"
+}
+known_line() {  # file, first column. Prints the other columns
+  FIRST="$2" awk -F'\t' '$1 == ENVIRON["FIRST"] {print substr($0, length($1) + 2); exit}' "$1" 2>/dev/null
+}
+
+# ---- Is another device handling the IPv6 traffic? (fake router advertisements) ----
+# A different device alone is normal on some networks. One that wasn't there before isn't
+if [ -n "$ROUTER_MAC2" ] && { [ "$(uname)" = "Darwin" ] || have ip; }; then
+  ROUTERS6=$(ipv6_routers "$IFACE")
+  OTHERS6=$(printf '%s\n' "$ROUTERS6" | grep -vxF -e "$ROUTER_MAC2" -e unknown)
+  KNOWN6=$(known_line "$IPV6" "$ROUTER_MAC2")
+  NEW6=""
+  for m in $OTHERS6; do case " $KNOWN6 " in *" $m "*) ;; *) NEW6="$NEW6 $m" ;; esac; done
+  if [ -n "$KNOWN6" ] && [ -n "$NEW6" ]; then
+    caution label.ipv6 finding.ipv6New; detail finding.ipv6New "$(echo $NEW6)"; advise advice.ipv6New; explain meaning.router
+    fact label.ipv6 "$(t fact.ipv6Routers new "$(echo $NEW6)" router "$ROUTER_MAC2")"
+  else
+    case "$NL$ROUTERS6$NL" in
+      "$NL$NL")            check info label.ipv6 finding.ipv6None ;;
+      *"${NL}unknown$NL"*) check info label.ipv6 finding.ipv6Unknown ;;
+      *) if [ -n "$OTHERS6" ]; then check info label.ipv6 finding.ipv6Other; else check ok label.ipv6 finding.ipv6Same; fi ;;
+    esac
+    # "none" records a visit, so a device that appears later is noticed
+    [ -z "$KNOWN6" ] && [ "$LEVEL" -lt 2 ] && [ "$FINISHED" -eq 1 ] && save_line "$IPV6" "$ROUTER_MAC2" "$(echo none $OTHERS6)"
+  fi
+fi
+
+# ---- Is this a copy of a Wi-Fi used before? ----
+# Large networks have many routers with one name, so only weaker protection is a warning
+case "$(echo "$SECURITY" | tr '[:lower:]' '[:upper:]')" in
+  *WPA*|*SAE*|*802.1X*)  PROTECTION=2 ;;
+  *WEP*)                 PROTECTION=1 ;;
+  *OWE*|*NONE*|*OPEN*)   PROTECTION=0 ;;
+  *)                     PROTECTION="" ;;
+esac
+if [ -n "$SECURITY" ] && [ -z "$WIFI_NAME" ]; then
+  check info label.network finding.nameHidden
+elif [ -n "$PROTECTION" ] && [ -n "$ROUTER_MAC2" ]; then
+  IFS=$'\t' read -r BEFORE SEEN <<< "$(known_line "$NAMES" "$WIFI_NAME")"
+  if [ -n "$BEFORE" ] && [ "$PROTECTION" -lt "$BEFORE" ]; then
+    caution label.network finding.nameWeaker; detail finding.nameWeaker "$BEFORE $PROTECTION"
+    advise advice.nameWeaker; explain meaning.nameWeaker
+  else
+    case " $SEEN " in
+      "  ")                 NAME_FINDING=finding.nameFirst ;;
+      *" $ROUTER_MAC2 "*)   NAME_FINDING=finding.nameSame ;;
+      *)                    NAME_FINDING=finding.nameOtherRouter ;;
+    esac
+    SAVED=1
+    if [ "$NAME_FINDING" != finding.nameSame ] || [ "$PROTECTION" != "$BEFORE" ]; then
+      SAVED=0
+      if [ "$LEVEL" -lt 2 ] && [ "$FINISHED" -eq 1 ]; then
+        case " $SEEN " in *" $ROUTER_MAC2 "*) ;; *) SEEN="$SEEN $ROUTER_MAC2" ;; esac
+        save_line "$NAMES" "$WIFI_NAME" "$PROTECTION"$'\t'"$(echo $SEEN)" && SAVED=1
+      fi
+    fi
+    case "$NAME_FINDING" in
+      finding.nameSame)        check ok label.network finding.nameSame ;;
+      finding.nameOtherRouter) check info label.network finding.nameOtherRouter ;;
+      *)                       [ "$SAVED" -eq 1 ] && check info label.network finding.nameFirst ;;
+    esac
   fi
 fi
 
