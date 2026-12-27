@@ -196,6 +196,8 @@ The app doesn't notify you about marked items. The app and the terminal version 
 | All certificates come from one issuer, so traffic may be inspected | CAUTION |
 | Another device may be posing as the router (ARP spoofing) | CAUTION |
 | This router's DNS servers changed since the last check | CAUTION |
+| A Wi-Fi has the name of one used before, but weaker protection | CAUTION |
+| A new device handles this network's IPv6 traffic | CAUTION |
 | DNS makes up answers for sites that don't exist | CAUTION |
 | Well-known sites point to private addresses | CAUTION |
 | Wi-Fi is open or uses WEP | CAUTION |
@@ -271,7 +273,8 @@ The app contacts nothing else. To notice a new network, it reads your computer's
 every five seconds.
 
 It saves small files on your computer with the names and type of protection of the Wi-Fi networks you
-checked, each router's hardware address, DNS servers and IPv6 routers, and with the items you marked or could mark after the last check.
+checked, each router's hardware address, DNS servers and IPv6 routers, and with the items you
+marked or could mark after the last check.
 `wificheck --forget` deletes them.
 
 If it finds a suspicious address, it shows a link to [ARIN](https://www.arin.net), one of the official
@@ -293,8 +296,8 @@ The app in `app` contains that same file and runs it for every check, so the app
 agree. It's made with [Tauri](https://tauri.app), and one source works on all three systems.
 
 [`python/wifi_check.py`](python/wifi_check.py) is a separate version for Python 3.8 or newer. It
-has JSON output, but not the ARP, DNS history, HTTPS downgrade, IPv6, Wi-Fi name or home checks. To compare answers, it
-also contacts Cloudflare or Google DNS.
+has JSON output, but not the ARP, DNS history, HTTPS downgrade, IPv6, Wi-Fi name or
+home checks. To compare answers, it also contacts Cloudflare or Google DNS.
 
 ## Contributing
 
