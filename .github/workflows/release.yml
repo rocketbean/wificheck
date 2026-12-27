@@ -16,6 +16,8 @@ jobs:
 
   app:
     uses: ./.github/workflows/app.yml
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
 
   draft:
     needs: [test, app]
@@ -63,6 +65,16 @@ jobs:
           find "$RUNNER_TEMP/app" -name '*.exe' -exec mv {} WifiCheck-app-windows.exe \;
           find "$RUNNER_TEMP/app" -name '*.deb' -exec mv {} WifiCheck-app-linux.deb \;
           find "$RUNNER_TEMP/app" -name '*.AppImage' -exec mv {} WifiCheck-app-linux.AppImage \;
+          if [ -n "$(find "$RUNNER_TEMP/app" -name '*.sig')" ]; then
+            find "$RUNNER_TEMP/app" -name '*.app.tar.gz' -exec mv {} WifiCheck-app-mac.app.tar.gz \;
+            find "$RUNNER_TEMP/app" -name '*.app.tar.gz.sig' -exec mv {} WifiCheck-app-mac.app.tar.gz.sig \;
+            find "$RUNNER_TEMP/app" -name '*.exe.sig' -exec mv {} WifiCheck-app-windows.exe.sig \;
+            find "$RUNNER_TEMP/app" -name '*.AppImage.sig' -exec mv {} WifiCheck-app-linux.AppImage.sig \;
+            node "$GITHUB_WORKSPACE/scripts/update-file.mjs" "$VERSION" . "$RUNNER_TEMP/notes.md"
+            rm ./*.sig   # latest.json has them
+          else
+            echo "::warning::No signing key, so apps can't update to this version. See Releasing in CONTRIBUTING.md."
+          fi
           sha256sum wificheck wificheck.cmd *.zip WifiCheck-app-* > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
@@ -96,4 +108,4 @@ jobs:
           if gh release view "v$VERSION" >/dev/null 2>&1; then gh release delete "v$VERSION" --yes; fi
           gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "wificheck $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md" \
-            wificheck-windows.zip wificheck-mac-linux.zip wificheck.cmd wificheck WifiCheck-app-* SHA256SUMS.txt
+            wificheck-windows.zip wificheck-mac-linux.zip wificheck.cmd wificheck WifiCheck-app-* SHA256SUMS.txt $([ -f latest.json ] && echo latest.json)

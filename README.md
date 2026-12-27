@@ -247,7 +247,11 @@ add one.
 
 ### How do I update it?
 
-Download the new version and install it the same way. It replaces the old one.
+- App: it tells you when there's a new version, and you choose **Update now**, **Later** or **Skip this
+  version**. An app installed from the `.deb` can't replace itself, so it opens the download page.
+- Terminal version: download the new version and install it the same way. It replaces the old one.
+
+Before the app installs an update, it checks that the update was signed with this project's own key.
 
 ### How do I remove it?
 
@@ -263,6 +267,10 @@ There are no reports, analytics or accounts. A check contacts:
 - the DNS servers of the network you're on
 - eight well-known sites, to test their certificates
 - one Google page and one Apple page, to detect Wi-Fi login pages
+
+The app also asks GitHub for the newest version once a day, unless the last check said not to use the
+network. GitHub sees your IP address, as any website does. We only see how often each file was downloaded.
+Turn off **Check for updates** in the settings to stop it.
 
 The app contacts nothing else. To notice a new network, it reads your computer's own network settings
 every five seconds.
@@ -301,7 +309,7 @@ test and send a change. Please report security problems privately, as described 
 
 ## Author
 
-Made by Nikko Mesina ([GitHub](https://github.com/rocketbean)).
+Made by Nikko Mesina ([GitHub](https://github.com/rocketbean), [LinkedIn](https://www.linkedin.com/in/castmonkeys/)).
 
 ## License
 
